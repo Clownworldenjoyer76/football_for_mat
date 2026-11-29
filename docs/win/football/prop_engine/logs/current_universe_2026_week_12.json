@@ -6,13 +6,21 @@
     "mode": "existing_current_source",
     "output": "docs/win/football/prop_engine/data/current/source/roster_weekly_2026.parquet"
   },
-  "eligible_rows": 1326,
+  "eligible_rows": 1341,
   "games": 16,
-  "ineligible_rows": 1166,
+  "ineligible_rows": 1151,
   "market_exclusion_passed": true,
   "market_features_used": false,
-  "multi_team_reconciliation_count": 3,
+  "multi_team_reconciliation_count": 5,
   "multi_team_reconciliations": [
+    {
+      "authority": "player_crosswalk_current_team",
+      "kept_team": "LAR",
+      "player_id": "00-0036741",
+      "removed_teams": [
+        "SF"
+      ]
+    },
     {
       "authority": "player_crosswalk_current_team",
       "kept_team": "SEA",
@@ -35,6 +43,14 @@
       "player_id": "00-0041001",
       "removed_teams": [
         "NO"
+      ]
+    },
+    {
+      "authority": "player_crosswalk_current_team",
+      "kept_team": "KC",
+      "player_id": "00-0041299",
+      "removed_teams": [
+        "DEN"
       ]
     }
   ],
@@ -605,7 +621,6 @@
     "00-0036716",
     "00-0036727",
     "00-0036728",
-    "00-0036741",
     "00-0036754",
     "00-0036755",
     "00-0036775",
@@ -2294,7 +2309,6 @@
     "00-0041294",
     "00-0041295",
     "00-0041298",
-    "00-0041299",
     "00-0041300",
     "00-0041301",
     "00-0041302",
@@ -2522,7 +2536,7 @@
     "00-0041599"
   ],
   "output": "docs/win/football/prop_engine/data/current/2026_week_12_universe.parquet",
-  "recent_defensive_participant_keys": 751,
+  "recent_defensive_participant_keys": 750,
   "required_reads": {
     "current_roster_weekly": "docs/win/football/prop_engine/data/current/source/roster_weekly_2026.parquet",
     "depth_files": [
