@@ -6,19 +6,59 @@
     "mode": "existing_current_source",
     "output": "docs/win/football/prop_engine/data/current/source/roster_weekly_2026.parquet"
   },
-  "eligible_rows": 1281,
+  "eligible_rows": 1346,
   "games": 16,
-  "ineligible_rows": 1211,
+  "ineligible_rows": 1146,
   "market_exclusion_passed": true,
   "market_features_used": false,
-  "multi_team_reconciliation_count": 5,
+  "multi_team_reconciliation_count": 10,
   "multi_team_reconciliations": [
+    {
+      "authority": "player_crosswalk_current_team",
+      "kept_team": "ATL",
+      "player_id": "00-0035710",
+      "removed_teams": [
+        "IND"
+      ]
+    },
+    {
+      "authority": "player_crosswalk_current_team",
+      "kept_team": "MIN",
+      "player_id": "00-0035891",
+      "removed_teams": [
+        "LV"
+      ]
+    },
+    {
+      "authority": "player_crosswalk_current_team",
+      "kept_team": "SF",
+      "player_id": "00-0036332",
+      "removed_teams": [
+        "LAC"
+      ]
+    },
     {
       "authority": "player_crosswalk_current_team",
       "kept_team": "LAR",
       "player_id": "00-0036741",
       "removed_teams": [
         "SF"
+      ]
+    },
+    {
+      "authority": "player_crosswalk_current_team",
+      "kept_team": "LAC",
+      "player_id": "00-0038794",
+      "removed_teams": [
+        "CLE"
+      ]
+    },
+    {
+      "authority": "player_crosswalk_current_team",
+      "kept_team": "NE",
+      "player_id": "00-0038890",
+      "removed_teams": [
+        "MIA"
       ]
     },
     {
@@ -31,10 +71,10 @@
     },
     {
       "authority": "player_crosswalk_current_team",
-      "kept_team": "MIN",
-      "player_id": "00-0039720",
+      "kept_team": "TEN",
+      "player_id": "00-0039435",
       "removed_teams": [
-        "DET"
+        "SF"
       ]
     },
     {
@@ -433,7 +473,6 @@
     "00-0035704",
     "00-0035705",
     "00-0035707",
-    "00-0035710",
     "00-0035713",
     "00-0035717",
     "00-0035718",
@@ -442,7 +481,6 @@
     "00-0035795",
     "00-0035857",
     "00-0035890",
-    "00-0035891",
     "00-0035895",
     "00-0035900",
     "00-0035924",
@@ -522,7 +560,6 @@
     "00-0036323",
     "00-0036329",
     "00-0036331",
-    "00-0036332",
     "00-0036333",
     "00-0036335",
     "00-0036337",
@@ -1136,7 +1173,6 @@
     "00-0038783",
     "00-0038788",
     "00-0038791",
-    "00-0038794",
     "00-0038795",
     "00-0038797",
     "00-0038801",
@@ -1155,7 +1191,6 @@
     "00-0038866",
     "00-0038877",
     "00-0038883",
-    "00-0038890",
     "00-0038891",
     "00-0038893",
     "00-0038896",
@@ -1364,7 +1399,6 @@
     "00-0039430",
     "00-0039431",
     "00-0039433",
-    "00-0039435",
     "00-0039436",
     "00-0039437",
     "00-0039447",
@@ -1437,6 +1471,7 @@
     "00-0039710",
     "00-0039714",
     "00-0039718",
+    "00-0039720",
     "00-0039722",
     "00-0039725",
     "00-0039732",
@@ -2632,7 +2667,7 @@
   ],
   "script": "build_current_universe.py",
   "season": 2026,
-  "skipped_unresolved_count": 11,
+  "skipped_unresolved_count": 12,
   "skipped_unresolved_nonstarters": [
     {
       "depth_backup_flag": 0,
@@ -2667,6 +2702,23 @@
         "master_roster"
       ],
       "team": "BAL"
+    },
+    {
+      "depth_backup_flag": 0,
+      "depth_rank": null,
+      "depth_starter_flag": 0,
+      "espn_ids": [
+        "4769880"
+      ],
+      "player_names": [
+        "KC Eziomume"
+      ],
+      "position": "CB",
+      "reason": "no_resolved_or_native_gsis_identity",
+      "sources": [
+        "master_roster"
+      ],
+      "team": "CHI"
     },
     {
       "depth_backup_flag": 0,
@@ -2828,7 +2880,7 @@
     "recent_snap_counts": "docs/win/football/prop_engine/data/current/source/snap_counts_2026.parquet",
     "team_master": "docs/win/football/nfl/data/master/team_master.csv"
   },
-  "total_unresolved_skipped_count": 11,
+  "total_unresolved_skipped_count": 12,
   "unresolved_identity_policy": "skip_and_continue",
   "week": 12
 }
