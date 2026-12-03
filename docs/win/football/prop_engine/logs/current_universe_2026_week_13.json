@@ -1,18 +1,26 @@
 {
   "critical_unresolved_count": 0,
   "critical_unresolved_starters": [],
-  "current_roster_rows_used": 2184,
+  "current_roster_rows_used": 2189,
   "current_roster_source": {
     "mode": "existing_current_source",
     "output": "docs/win/football/prop_engine/data/current/source/roster_weekly_2026.parquet"
   },
-  "eligible_rows": 1214,
+  "eligible_rows": 1211,
   "games": 14,
-  "ineligible_rows": 975,
+  "ineligible_rows": 984,
   "market_exclusion_passed": true,
   "market_features_used": false,
-  "multi_team_reconciliation_count": 2,
+  "multi_team_reconciliation_count": 3,
   "multi_team_reconciliations": [
+    {
+      "authority": "player_crosswalk_current_team",
+      "kept_team": "JAX",
+      "player_id": "00-0033319",
+      "removed_teams": [
+        "SEA"
+      ]
+    },
     {
       "authority": "player_crosswalk_current_team",
       "kept_team": "SEA",
@@ -43,6 +51,7 @@
     "00-0028118",
     "00-0028292",
     "00-0028986",
+    "00-0029255",
     "00-0029597",
     "00-0029604",
     "00-0029606",
@@ -206,6 +215,7 @@
     "00-0034355",
     "00-0034356",
     "00-0034357",
+    "00-0034359",
     "00-0034361",
     "00-0034371",
     "00-0034373",
@@ -711,6 +721,7 @@
     "00-0037323",
     "00-0037324",
     "00-0037329",
+    "00-0037330",
     "00-0037332",
     "00-0037340",
     "00-0037348",
@@ -917,6 +928,7 @@
     "00-0038587",
     "00-0038588",
     "00-0038589",
+    "00-0038590",
     "00-0038591",
     "00-0038596",
     "00-0038597",
@@ -1108,6 +1120,7 @@
     "00-0039239",
     "00-0039241",
     "00-0039245",
+    "00-0039259",
     "00-0039263",
     "00-0039265",
     "00-0039266",
@@ -2253,7 +2266,7 @@
     "roster_master": "docs/win/football/nfl/data/master/roster_master.csv",
     "schedule": "docs/win/football/nfl/00_intake/schedule/2026_schedule.csv"
   },
-  "rows": 2189,
+  "rows": 2195,
   "rules": {
     "canonical_player_id": "gsis_id",
     "defensive_requires_depth_or_recent_participation": true,
@@ -2302,7 +2315,7 @@
   ],
   "script": "build_current_universe.py",
   "season": 2026,
-  "skipped_unresolved_count": 9,
+  "skipped_unresolved_count": 8,
   "skipped_unresolved_nonstarters": [
     {
       "depth_backup_flag": 0,
@@ -2371,23 +2384,6 @@
         "master_roster"
       ],
       "team": "DET"
-    },
-    {
-      "depth_backup_flag": 0,
-      "depth_rank": null,
-      "depth_starter_flag": 0,
-      "espn_ids": [
-        "5094042"
-      ],
-      "player_names": [
-        "Josh Pitsenberger"
-      ],
-      "position": "RB",
-      "reason": "no_resolved_or_native_gsis_identity",
-      "sources": [
-        "master_roster"
-      ],
-      "team": "HOU"
     },
     {
       "depth_backup_flag": 0,
@@ -2464,7 +2460,7 @@
     "recent_snap_counts": "docs/win/football/prop_engine/data/current/source/snap_counts_2026.parquet",
     "team_master": "docs/win/football/nfl/data/master/team_master.csv"
   },
-  "total_unresolved_skipped_count": 9,
+  "total_unresolved_skipped_count": 8,
   "unresolved_identity_policy": "skip_and_continue",
   "week": 13
 }
