@@ -2455,18 +2455,41 @@ def load_existing_output(
             f"expected={OUTPUT_HEADERS}, actual={fieldnames}"
         )
 
+    # A venue correction invalidates the old forecast, not the game itself.
+    # Keep coverage and duplicate checks strict before dropping stale forecasts.
+    ids = [clean(row.get("game_id")) for row in rows]
+    if len(ids) != len(set(ids)) or set(ids) != set(schedule_lookup):
+        raise WeatherValidationError(
+            "Existing weather output has duplicate or mismatched game IDs"
+        )
+
+    stale_ids = {
+        game_id
+        for game_id, row in zip(ids, rows)
+        if clean(row.get("stadium"))
+        != clean(schedule_lookup[game_id].get("stadium"))
+    }
+    retained = [
+        row for row in rows if clean(row.get("game_id")) not in stale_ids
+    ]
     validate_output_rows(
-        rows,
-        schedule_lookup=schedule_lookup,
-        travel_lookup=travel_lookup,
+        retained,
+        schedule_lookup={
+            key: value for key, value in schedule_lookup.items()
+            if key not in stale_ids
+        },
+        travel_lookup={
+            key: value for key, value in travel_lookup.items()
+            if key not in stale_ids
+        },
         strict_blank_timestamp=False,
     )
+    for game_id in sorted(stale_ids):
+        print(f"Invalidating stale weather forecast after venue change: game_id={game_id}")
 
     return {
-        clean(
-            row.get("game_id")
-        ): row
-        for row in rows
+        clean(row.get("game_id")): row
+        for row in retained
     }
 
 
