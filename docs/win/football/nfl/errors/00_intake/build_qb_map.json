@@ -1,6 +1,6 @@
 {
   "schema_version": "2.0",
-  "run_id": "github-47783271433-attempt-1",
+  "run_id": "github-48081398686-attempt-1",
   "status": "WARNING",
   "exit_code": 0,
   "pipeline": "NFL",
@@ -9,22 +9,22 @@
   "script": "build_qb_map.py",
   "script_path": "/home/runner/work/football_for_mat/football_for_mat/docs/win/football/nfl/scripts/00_intake/build_qb_map.py",
   "report_path": "/home/runner/work/football_for_mat/football_for_mat/docs/win/football/nfl/errors/00_intake/build_qb_map.json",
-  "started_at_utc": "2026-12-07T08:48:49.375779+00:00",
-  "finished_at_utc": "2026-12-07T08:48:49.413442+00:00",
-  "duration_seconds": 0.038,
+  "started_at_utc": "2026-12-08T14:39:38.373430+00:00",
+  "finished_at_utc": "2026-12-08T14:39:38.442762+00:00",
+  "duration_seconds": 0.069,
   "environment": {
-    "hostname": "ip-10-0-139-48",
+    "hostname": "runnervmdxvd2",
     "python_version": "3.11.18",
     "python_executable": "/opt/hostedtoolcache/Python/3.11.18/x64/bin/python",
     "platform": "linux",
-    "process_id": 2646,
+    "process_id": 3304,
     "working_directory": "/home/runner/work/football_for_mat/football_for_mat",
-    "github_run_id": "47783271433",
+    "github_run_id": "48081398686",
     "github_run_attempt": "1",
     "github_workflow": "NFL 01 Pipeline",
     "github_job": "nfl-all",
     "github_ref_name": "main",
-    "github_sha": "5bbc1b8fee4abe48b3423cbaafe3039fa78c5b8b",
+    "github_sha": "12e083eec002f305203de109ff90ceee8ee77eb4",
     "github_actor": "Clownworldenjoyer76",
     "github_repository": "Clownworldenjoyer76/football_for_mat"
   },
@@ -72,16 +72,16 @@
   "outputs": [
     "/home/runner/work/football_for_mat/football_for_mat/docs/win/football/nfl/config/mapping/qb_map_nfl.csv"
   ],
-  "rows_in": 109,
-  "rows_out": 109,
+  "rows_in": 110,
+  "rows_out": 110,
   "warning_count": 1,
   "error_count": 0,
   "warnings": [
     {
-      "timestamp_utc": "2026-12-07T08:48:49.411724+00:00",
+      "timestamp_utc": "2026-12-08T14:39:38.439779+00:00",
       "message": "Roster QBs absent from their team's QB depth rows; depth-derived fields left blank",
       "details": {
-        "count": 11,
+        "count": 13,
         "examples": [
           {
             "player_id": "3917792",
@@ -90,10 +90,22 @@
             "team_id": "1"
           },
           {
+            "player_id": "4368343",
+            "qb_name": "Austin Reed",
+            "team_abbr": "BAL",
+            "team_id": "33"
+          },
+          {
             "player_id": "4360175",
             "qb_name": "Clayton Tune",
             "team_abbr": "BUF",
             "team_id": "2"
+          },
+          {
+            "player_id": "4259592",
+            "qb_name": "Sean Clifford",
+            "team_abbr": "CIN",
+            "team_id": "4"
           },
           {
             "player_id": "4034946",
@@ -130,18 +142,6 @@
             "qb_name": "Jake Haener",
             "team_abbr": "NYG",
             "team_id": "19"
-          },
-          {
-            "player_id": "4361418",
-            "qb_name": "Will Levis",
-            "team_abbr": "NYJ",
-            "team_id": "20"
-          },
-          {
-            "player_id": "4240858",
-            "qb_name": "Hendon Hooker",
-            "team_abbr": "TEN",
-            "team_id": "10"
           }
         ]
       }
@@ -157,15 +157,15 @@
     "publication_mode": "staged_atomic_replace",
     "publication_completed": true,
     "staged_roundtrip_verified": true,
-    "roster_rows": 2573,
-    "roster_qb_rows": 109,
+    "roster_rows": 2571,
+    "roster_qb_rows": 110,
     "team_count": 32,
     "depth_team_count": 32,
-    "depth_rows": 2434,
+    "depth_rows": 2400,
     "depth_season": "2026",
-    "matched_qbs": 98,
-    "unmatched_qbs": 11,
-    "rows_published": 109,
+    "matched_qbs": 97,
+    "unmatched_qbs": 13,
+    "rows_published": 110,
     "output_columns": 12
   }
 }
