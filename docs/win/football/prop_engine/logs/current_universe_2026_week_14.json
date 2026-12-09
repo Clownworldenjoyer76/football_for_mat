@@ -1,17 +1,17 @@
 {
   "critical_unresolved_count": 0,
   "critical_unresolved_starters": [],
-  "current_roster_rows_used": 2337,
+  "current_roster_rows_used": 2342,
   "current_roster_source": {
     "mode": "existing_current_source",
     "output": "docs/win/football/prop_engine/data/current/source/roster_weekly_2026.parquet"
   },
-  "eligible_rows": 1315,
+  "eligible_rows": 1308,
   "games": 15,
-  "ineligible_rows": 1028,
+  "ineligible_rows": 1039,
   "market_exclusion_passed": true,
   "market_features_used": false,
-  "multi_team_reconciliation_count": 7,
+  "multi_team_reconciliation_count": 5,
   "multi_team_reconciliations": [
     {
       "authority": "player_crosswalk_current_team",
@@ -23,18 +23,10 @@
     },
     {
       "authority": "player_crosswalk_current_team",
-      "kept_team": "JAX",
-      "player_id": "00-0036158",
+      "kept_team": "PIT",
+      "player_id": "00-0038788",
       "removed_teams": [
-        "DEN"
-      ]
-    },
-    {
-      "authority": "player_crosswalk_current_team",
-      "kept_team": "NO",
-      "player_id": "00-0038616",
-      "removed_teams": [
-        "PHI"
+        "SF"
       ]
     },
     {
@@ -51,14 +43,6 @@
       "player_id": "00-0039277",
       "removed_teams": [
         "TEN"
-      ]
-    },
-    {
-      "authority": "player_crosswalk_current_team",
-      "kept_team": "KC",
-      "player_id": "00-0040063",
-      "removed_teams": [
-        "SEA"
       ]
     },
     {
@@ -143,6 +127,7 @@
     "00-0032412",
     "00-0032415",
     "00-0032424",
+    "00-0032434",
     "00-0032442",
     "00-0032464",
     "00-0032569",
@@ -460,6 +445,7 @@
     "00-0036133",
     "00-0036139",
     "00-0036157",
+    "00-0036158",
     "00-0036159",
     "00-0036162",
     "00-0036165",
@@ -515,6 +501,7 @@
     "00-0036322",
     "00-0036323",
     "00-0036329",
+    "00-0036331",
     "00-0036332",
     "00-0036333",
     "00-0036335",
@@ -1028,6 +1015,7 @@
     "00-0038608",
     "00-0038611",
     "00-0038614",
+    "00-0038616",
     "00-0038617",
     "00-0038618",
     "00-0038619",
@@ -1302,6 +1290,7 @@
     "00-0039460",
     "00-0039461",
     "00-0039464",
+    "00-0039465",
     "00-0039466",
     "00-0039469",
     "00-0039471",
@@ -1500,6 +1489,7 @@
     "00-0040058",
     "00-0040060",
     "00-0040061",
+    "00-0040063",
     "00-0040064",
     "00-0040065",
     "00-0040066",
@@ -2229,6 +2219,7 @@
     "00-0041362",
     "00-0041363",
     "00-0041364",
+    "00-0041366",
     "00-0041371",
     "00-0041372",
     "00-0041373",
@@ -2402,7 +2393,7 @@
     "00-0041599"
   ],
   "output": "docs/win/football/prop_engine/data/current/2026_week_14_universe.parquet",
-  "recent_defensive_participant_keys": 749,
+  "recent_defensive_participant_keys": 748,
   "required_reads": {
     "current_roster_weekly": "docs/win/football/prop_engine/data/current/source/roster_weekly_2026.parquet",
     "depth_files": [
@@ -2442,7 +2433,7 @@
     "roster_master": "docs/win/football/nfl/data/master/roster_master.csv",
     "schedule": "docs/win/football/nfl/00_intake/schedule/2026_schedule.csv"
   },
-  "rows": 2343,
+  "rows": 2347,
   "rules": {
     "canonical_player_id": "gsis_id",
     "defensive_requires_depth_or_recent_participation": true,
@@ -2493,7 +2484,7 @@
   ],
   "script": "build_current_universe.py",
   "season": 2026,
-  "skipped_unresolved_count": 10,
+  "skipped_unresolved_count": 11,
   "skipped_unresolved_nonstarters": [
     {
       "depth_backup_flag": 0,
@@ -2579,6 +2570,23 @@
         "master_roster"
       ],
       "team": "JAX"
+    },
+    {
+      "depth_backup_flag": 0,
+      "depth_rank": null,
+      "depth_starter_flag": 0,
+      "espn_ids": [
+        "4570636"
+      ],
+      "player_names": [
+        "Malick Meiga"
+      ],
+      "position": "WR",
+      "reason": "no_resolved_or_native_gsis_identity",
+      "sources": [
+        "master_roster"
+      ],
+      "team": "MIA"
     },
     {
       "depth_backup_flag": 0,
@@ -2672,7 +2680,7 @@
     "recent_snap_counts": "docs/win/football/prop_engine/data/current/source/snap_counts_2026.parquet",
     "team_master": "docs/win/football/nfl/data/master/team_master.csv"
   },
-  "total_unresolved_skipped_count": 10,
+  "total_unresolved_skipped_count": 11,
   "unresolved_identity_policy": "skip_and_continue",
   "week": 14
 }
