@@ -1,6 +1,6 @@
 {
   "schema_version": "2.0",
-  "run_id": "github-48501293621-attempt-1",
+  "run_id": "github-48741683570-attempt-1",
   "status": "FAILED",
   "exit_code": 1,
   "pipeline": "cfb",
@@ -9,22 +9,22 @@
   "script": "coaches.py",
   "script_path": "/home/runner/work/football_for_mat/football_for_mat/docs/win/football/cfb/scripts/00_intake/coaches.py",
   "report_path": "/home/runner/work/football_for_mat/football_for_mat/docs/win/football/cfb/errors/00_intake/coaches.json",
-  "started_at_utc": "2026-12-10T08:07:52.829752+00:00",
-  "finished_at_utc": "2026-12-10T08:08:12.765523+00:00",
-  "duration_seconds": 19.936,
+  "started_at_utc": "2026-12-11T08:11:27.159877+00:00",
+  "finished_at_utc": "2026-12-11T08:13:45.149187+00:00",
+  "duration_seconds": 137.989,
   "environment": {
-    "hostname": "ip-10-0-138-226",
+    "hostname": "runnervmdxvd2",
     "python_version": "3.12.16",
     "python_executable": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python",
     "platform": "linux",
-    "process_id": 2379,
+    "process_id": 2777,
     "working_directory": "/home/runner/work/football_for_mat/football_for_mat",
-    "github_run_id": "48501293621",
+    "github_run_id": "48741683570",
     "github_run_attempt": "1",
     "github_workflow": "CFB 01 Pipeline",
     "github_job": "run-cfb-pipeline",
     "github_ref_name": "main",
-    "github_sha": "24b28020c0db6ce8088f8d2872661681d70d2f8c",
+    "github_sha": "d90c254f1bdd9817fac4afa854f6b3437e917276",
     "github_actor": "Clownworldenjoyer76",
     "github_repository": "Clownworldenjoyer76/football_for_mat"
   },
@@ -48,10 +48,10 @@
   "warnings": [],
   "errors": [
     {
-      "timestamp_utc": "2026-12-10T08:08:12.765510+00:00",
+      "timestamp_utc": "2026-12-11T08:13:45.149170+00:00",
       "type": "RuntimeError",
-      "message": "Failed to resolve complete authoritative head-coach coverage: failure_count=4; examples=CSU(36): CoachValidationError: Coach-list payload contains no coach candidates for team=CSU, team_id=36 | MICH(130): CoachValidationError: Coach-list payload contains no coach candidates for team=MICH, team_id=130 | NMSU(166): CoachValidationError: Coach-list payload contains no coach candidates for team=NMSU, team_id=166 | ULM(2433): CoachValidationError: Coach-list payload contains no coach candidates for team=ULM, team_id=2433",
-      "traceback": "Traceback (most recent call last):\n  File \"/home/runner/work/football_for_mat/football_for_mat/docs/win/football/cfb/scripts/00_intake/coaches.py\", line 1331, in main\n    return run(report)\n           ^^^^^^^^^^^\n  File \"/home/runner/work/football_for_mat/football_for_mat/docs/win/football/cfb/scripts/00_intake/coaches.py\", line 1280, in run\n    raise RuntimeError(\nRuntimeError: Failed to resolve complete authoritative head-coach coverage: failure_count=4; examples=CSU(36): CoachValidationError: Coach-list payload contains no coach candidates for team=CSU, team_id=36 | MICH(130): CoachValidationError: Coach-list payload contains no coach candidates for team=MICH, team_id=130 | NMSU(166): CoachValidationError: Coach-list payload contains no coach candidates for team=NMSU, team_id=166 | ULM(2433): CoachValidationError: Coach-list payload contains no coach candidates for team=ULM, team_id=2433\n",
+      "message": "Failed to resolve complete authoritative head-coach coverage: failure_count=3; examples=CSU(36): CoachValidationError: Coach-list payload contains no coach candidates for team=CSU, team_id=36 | MICH(130): CoachValidationError: Coach-list payload contains no coach candidates for team=MICH, team_id=130 | ULM(2433): CoachValidationError: Coach-list payload contains no coach candidates for team=ULM, team_id=2433",
+      "traceback": "Traceback (most recent call last):\n  File \"/home/runner/work/football_for_mat/football_for_mat/docs/win/football/cfb/scripts/00_intake/coaches.py\", line 1331, in main\n    return run(report)\n           ^^^^^^^^^^^\n  File \"/home/runner/work/football_for_mat/football_for_mat/docs/win/football/cfb/scripts/00_intake/coaches.py\", line 1280, in run\n    raise RuntimeError(\nRuntimeError: Failed to resolve complete authoritative head-coach coverage: failure_count=3; examples=CSU(36): CoachValidationError: Coach-list payload contains no coach candidates for team=CSU, team_id=36 | MICH(130): CoachValidationError: Coach-list payload contains no coach candidates for team=MICH, team_id=130 | ULM(2433): CoachValidationError: Coach-list payload contains no coach candidates for team=ULM, team_id=2433\n",
       "details": null
     }
   ],
@@ -60,15 +60,14 @@
     "season_type": 2,
     "authoritative_team_count": 138,
     "teams_requested": 138,
-    "teams_successfully_resolved": 134,
-    "missing_team_count": 4,
+    "teams_successfully_resolved": 135,
+    "missing_team_count": 3,
     "missing_team_ids": [
       "36",
       "130",
-      "166",
       "2433"
     ],
-    "processing_failure_count": 4,
+    "processing_failure_count": 3,
     "processing_failure_details": [
       {
         "team_id": "36",
@@ -83,42 +82,36 @@
         "message": "Coach-list payload contains no coach candidates for team=MICH, team_id=130"
       },
       {
-        "team_id": "166",
-        "team_abbr": "NMSU",
-        "error_type": "CoachValidationError",
-        "message": "Coach-list payload contains no coach candidates for team=NMSU, team_id=166"
-      },
-      {
         "team_id": "2433",
         "team_abbr": "ULM",
         "error_type": "CoachValidationError",
         "message": "Coach-list payload contains no coach candidates for team=ULM, team_id=2433"
       }
     ],
-    "final_row_count": 134,
-    "unique_team_count": 134,
-    "unique_coach_id_count": 134,
+    "final_row_count": 135,
+    "unique_team_count": 135,
+    "unique_coach_id_count": 135,
     "coach_list_request_count": 138,
-    "coach_ref_request_count": 134,
-    "person_ref_request_count": 134,
-    "career_record_request_count": 268,
+    "coach_ref_request_count": 135,
+    "person_ref_request_count": 135,
+    "career_record_request_count": 270,
     "coach_list_request_failure_count": 0,
     "coach_ref_request_failure_count": 0,
     "person_ref_request_failure_count": 0,
     "career_record_request_failure_count": 0,
     "espn_request_failure_count": 0,
     "espn_request_failure_details": [],
-    "espn_request_attempt_count": 674,
+    "espn_request_attempt_count": 678,
     "espn_request_retry_count": 0,
     "espn_recovered_transient_request_count": 0,
     "espn_exhausted_transient_failure_count": 0,
     "espn_request_retry_details": [],
     "explicit_role_selections": 0,
-    "sole_provider_candidate_selections": 134,
+    "sole_provider_candidate_selections": 135,
     "missing_person_ref_count": 0,
     "missing_career_records_collection_count": 0,
     "missing_total_career_record_count": 0,
-    "missing_postseason_career_record_count": 134,
+    "missing_postseason_career_record_count": 135,
     "output_path": "/home/runner/work/football_for_mat/football_for_mat/docs/win/football/cfb/data/master/coaches_master.csv"
   }
 }
