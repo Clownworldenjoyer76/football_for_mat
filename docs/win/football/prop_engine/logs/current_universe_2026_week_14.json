@@ -6,12 +6,12 @@
     "mode": "existing_current_source",
     "output": "docs/win/football/prop_engine/data/current/source/roster_weekly_2026.parquet"
   },
-  "eligible_rows": 1303,
+  "eligible_rows": 1266,
   "games": 15,
-  "ineligible_rows": 1046,
+  "ineligible_rows": 1081,
   "market_exclusion_passed": true,
   "market_features_used": false,
-  "multi_team_reconciliation_count": 7,
+  "multi_team_reconciliation_count": 6,
   "multi_team_reconciliations": [
     {
       "authority": "player_crosswalk_current_team",
@@ -51,14 +51,6 @@
       "player_id": "00-0039277",
       "removed_teams": [
         "TEN"
-      ]
-    },
-    {
-      "authority": "player_crosswalk_current_team",
-      "kept_team": "MIA",
-      "player_id": "00-0040414",
-      "removed_teams": [
-        "HOU"
       ]
     },
     {
@@ -1710,6 +1702,7 @@
     "00-0040408",
     "00-0040411",
     "00-0040413",
+    "00-0040414",
     "00-0040415",
     "00-0040416",
     "00-0040419",
@@ -2450,7 +2443,7 @@
     "roster_master": "docs/win/football/nfl/data/master/roster_master.csv",
     "schedule": "docs/win/football/nfl/00_intake/schedule/2026_schedule.csv"
   },
-  "rows": 2349,
+  "rows": 2347,
   "rules": {
     "canonical_player_id": "gsis_id",
     "defensive_requires_depth_or_recent_participation": true,
@@ -2501,7 +2494,7 @@
   ],
   "script": "build_current_universe.py",
   "season": 2026,
-  "skipped_unresolved_count": 11,
+  "skipped_unresolved_count": 5,
   "skipped_unresolved_nonstarters": [
     {
       "depth_backup_flag": 0,
@@ -2525,57 +2518,6 @@
       "depth_rank": null,
       "depth_starter_flag": 0,
       "espn_ids": [
-        "4769880"
-      ],
-      "player_names": [
-        "KC Eziomume"
-      ],
-      "position": "CB",
-      "reason": "no_resolved_or_native_gsis_identity",
-      "sources": [
-        "master_roster"
-      ],
-      "team": "CHI"
-    },
-    {
-      "depth_backup_flag": 0,
-      "depth_rank": null,
-      "depth_starter_flag": 0,
-      "espn_ids": [
-        "4430121"
-      ],
-      "player_names": [
-        "Aidan Keanaaina"
-      ],
-      "position": "DT",
-      "reason": "no_resolved_or_native_gsis_identity",
-      "sources": [
-        "master_roster"
-      ],
-      "team": "DET"
-    },
-    {
-      "depth_backup_flag": 0,
-      "depth_rank": null,
-      "depth_starter_flag": 0,
-      "espn_ids": [
-        "5089453"
-      ],
-      "player_names": [
-        "Miles Kitselman"
-      ],
-      "position": "TE",
-      "reason": "no_resolved_or_native_gsis_identity",
-      "sources": [
-        "master_roster"
-      ],
-      "team": "DET"
-    },
-    {
-      "depth_backup_flag": 0,
-      "depth_rank": null,
-      "depth_starter_flag": 0,
-      "espn_ids": [
         "5083287"
       ],
       "player_names": [
@@ -2587,23 +2529,6 @@
         "master_roster"
       ],
       "team": "JAX"
-    },
-    {
-      "depth_backup_flag": 0,
-      "depth_rank": null,
-      "depth_starter_flag": 0,
-      "espn_ids": [
-        "4570636"
-      ],
-      "player_names": [
-        "Malick Meiga"
-      ],
-      "position": "WR",
-      "reason": "no_resolved_or_native_gsis_identity",
-      "sources": [
-        "master_roster"
-      ],
-      "team": "MIA"
     },
     {
       "depth_backup_flag": 0,
@@ -2640,40 +2565,6 @@
       "team": "NE"
     },
     {
-      "depth_backup_flag": 0,
-      "depth_rank": null,
-      "depth_starter_flag": 0,
-      "espn_ids": [
-        "4683227"
-      ],
-      "player_names": [
-        "Joseph Manjack IV"
-      ],
-      "position": "WR",
-      "reason": "no_resolved_or_native_gsis_identity",
-      "sources": [
-        "master_roster"
-      ],
-      "team": "NYJ"
-    },
-    {
-      "depth_backup_flag": 0,
-      "depth_rank": null,
-      "depth_starter_flag": 0,
-      "espn_ids": [
-        "4880093"
-      ],
-      "player_names": [
-        "Nathan Voorhis"
-      ],
-      "position": "LB",
-      "reason": "no_resolved_or_native_gsis_identity",
-      "sources": [
-        "master_roster"
-      ],
-      "team": "NYJ"
-    },
-    {
       "depth_backup_flag": 1,
       "depth_rank": 2.0,
       "depth_starter_flag": 0,
@@ -2697,7 +2588,7 @@
     "recent_snap_counts": "docs/win/football/prop_engine/data/current/source/snap_counts_2026.parquet",
     "team_master": "docs/win/football/nfl/data/master/team_master.csv"
   },
-  "total_unresolved_skipped_count": 11,
+  "total_unresolved_skipped_count": 5,
   "unresolved_identity_policy": "skip_and_continue",
   "week": 14
 }
