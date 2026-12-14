@@ -36,7 +36,6 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request
 
 
-
 SCRIPT_PATH = Path(__file__).resolve()
 SCRIPTS_DIR = SCRIPT_PATH.parents[1]
 CFB_ROOT = SCRIPT_PATH.parents[2]
@@ -59,7 +58,7 @@ TEAM_MAP_PATH = CFB_ROOT / "config" / "mapping" / "team_map.csv"
 OUTPUT_DIR = CFB_ROOT / "00_intake" / "injuries"
 REPORT_ROOT = CFB_ROOT / "errors"
 
-SCRIPT_VERSION = "cfb-pull-injuries-v4-stale-zero-current-2026-09-15"
+SCRIPT_VERSION = "cfb-pull-injuries-v5-season-type-transition-2026-12-14"
 
 # Keep intake freshness aligned with the projection's default
 # injury-report freshness window. ESPN's payload timestamp is used
@@ -72,14 +71,13 @@ INJURIES_URL = (
 )
 
 ESPN_SITE_HOST = "site.api.espn.com"
+
 ESPN_WEB_HOSTS = {
     "espn.com",
     "www.espn.com",
 }
 
-PLAYER_ID_PATTERN = re.compile(
-    r"/id/(\d+)(?:/|$)"
-)
+PLAYER_ID_PATTERN = re.compile(r"/id/(\d+)(?:/|$)")
 
 OUTPUT_HEADERS = [
     "season",
@@ -91,12 +89,11 @@ OUTPUT_HEADERS = [
     "report_date",
 ]
 
+
 @dataclass
 class RuntimeState:
     request_count: int = 0
-    request_failures: list[dict[str, str]] = field(
-        default_factory=list
-    )
+    request_failures: list[dict[str, str]] = field(default_factory=list)
     provider_status: str = ""
     provider_timestamp: str = ""
     provider_timestamp_utc: Optional[datetime] = None
@@ -112,15 +109,9 @@ class RuntimeState:
     duplicate_output_identity_count: int = 0
     missing_player_id_count: int = 0
     report_year_mismatch_count: int = 0
-    foreign_team_ids: set[str] = field(
-        default_factory=set
-    )
-    provider_team_ids: set[str] = field(
-        default_factory=set
-    )
-    report_dates_utc: list[datetime] = field(
-        default_factory=list
-    )
+    foreign_team_ids: set[str] = field(default_factory=set)
+    provider_team_ids: set[str] = field(default_factory=set)
+    report_dates_utc: list[datetime] = field(default_factory=list)
 
 
 class InjuryValidationError(RuntimeError):
@@ -159,12 +150,7 @@ def parse_positive_int(
     *,
     label: str,
 ) -> int:
-    return int(
-        parse_positive_int_text(
-            value,
-            label=label,
-        )
-    )
+    return int(parse_positive_int_text(value, label=label))
 
 
 def load_authoritative_team_ids(
@@ -172,6 +158,7 @@ def load_authoritative_team_ids(
     season: int,
     season_type: int,
 ) -> list[str]:
+
     if not LEAGUE_MASTER_PATH.exists():
         raise FileNotFoundError(
             f"Missing league master: {LEAGUE_MASTER_PATH}"
@@ -182,24 +169,20 @@ def load_authoritative_team_ids(
         newline="",
         encoding="utf-8-sig",
     ) as handle:
+
         reader = csv.DictReader(handle)
         fieldnames = reader.fieldnames or []
 
         require_csv_fieldnames(
             fieldnames,
-            {
-                "team_id",
-                "season",
-                "season_type",
-            },
+            {"team_id", "season", "season_type"},
             "league_master.csv",
         )
+
         team_ids: set[str] = set()
 
-        for row_number, row in enumerate(
-            reader,
-            start=2,
-        ):
+        for row_number, row in enumerate(reader, start=2):
+
             if None in row:
                 raise ValueError(
                     "league_master.csv contains malformed row at "
@@ -208,18 +191,12 @@ def load_authoritative_team_ids(
 
             team_id = parse_positive_int_text(
                 row.get("team_id"),
-                label=(
-                    "league_master.csv team_id at "
-                    f"CSV line {row_number}"
-                ),
+                label=f"league_master.csv team_id at CSV line {row_number}",
             )
 
             row_season = parse_positive_int(
                 row.get("season"),
-                label=(
-                    "league_master.csv season at "
-                    f"CSV line {row_number}"
-                ),
+                label=f"league_master.csv season at CSV line {row_number}",
             )
 
             row_season_type = parse_positive_int(
@@ -258,20 +235,18 @@ def load_authoritative_team_ids(
             "league_master.csv contains no authoritative teams"
         )
 
-    return sorted(
-        team_ids,
-        key=int,
-    )
+    return sorted(team_ids, key=int)
+
 
 def _validate_canonical_team_name_uniqueness(
     canonical_by_id: dict[str, str],
 ) -> None:
+
     inverse: dict[str, str] = {}
 
     for team_id, canonical in canonical_by_id.items():
-        prior_id = inverse.get(
-            canonical
-        )
+
+        prior_id = inverse.get(canonical)
 
         if prior_id is not None and prior_id != team_id:
             raise ValueError(
@@ -281,23 +256,19 @@ def _validate_canonical_team_name_uniqueness(
                 f"team_ids={prior_id},{team_id}"
             )
 
-        inverse[
-            canonical
-        ] = team_id
+        inverse[canonical] = team_id
 
 
 def load_canonical_team_names(
     authoritative_team_ids: list[str],
 ) -> dict[str, str]:
+
     if not TEAM_MAP_PATH.exists():
         raise FileNotFoundError(
             f"Missing team map: {TEAM_MAP_PATH}"
         )
 
-    authoritative_set = set(
-        authoritative_team_ids
-    )
-
+    authoritative_set = set(authoritative_team_ids)
     canonical_by_id: dict[str, str] = {}
 
     with TEAM_MAP_PATH.open(
@@ -305,17 +276,12 @@ def load_canonical_team_names(
         newline="",
         encoding="utf-8-sig",
     ) as handle:
+
         reader = csv.DictReader(handle)
         fieldnames = reader.fieldnames or []
 
-        required = {
-            "team_id",
-            "canonical_team",
-        }
-
-        missing = sorted(
-            required - set(fieldnames)
-        )
+        required = {"team_id", "canonical_team"}
+        missing = sorted(required - set(fieldnames))
 
         if missing:
             raise ValueError(
@@ -323,37 +289,28 @@ def load_canonical_team_names(
                 f"{missing}"
             )
 
-        for row_number, row in enumerate(
-            reader,
-            start=2,
-        ):
+        for row_number, row in enumerate(reader, start=2):
+
             if None in row:
                 raise ValueError(
                     "team_map.csv contains malformed row at "
                     f"CSV line {row_number}"
                 )
 
-            raw_team_id = str(
-                row.get("team_id") or ""
-            ).strip()
+            raw_team_id = str(row.get("team_id") or "").strip()
 
             if not raw_team_id:
                 continue
 
             team_id = parse_positive_int_text(
                 raw_team_id,
-                label=(
-                    "team_map.csv team_id at "
-                    f"CSV line {row_number}"
-                ),
+                label=f"team_map.csv team_id at CSV line {row_number}",
             )
 
             if team_id not in authoritative_set:
                 continue
 
-            canonical = str(
-                row.get("canonical_team") or ""
-            ).strip()
+            canonical = str(row.get("canonical_team") or "").strip()
 
             if not canonical:
                 raise ValueError(
@@ -362,27 +319,19 @@ def load_canonical_team_names(
                     f"CSV line {row_number}"
                 )
 
-            prior = canonical_by_id.get(
-                team_id
-            )
+            prior = canonical_by_id.get(team_id)
 
-            if (
-                prior is not None
-                and prior != canonical
-            ):
+            if prior is not None and prior != canonical:
                 raise ValueError(
                     "team_map.csv has conflicting canonical names for "
                     f"team_id={team_id}: "
                     f"{prior!r} vs {canonical!r}"
                 )
 
-            canonical_by_id[
-                team_id
-            ] = canonical
+            canonical_by_id[team_id] = canonical
 
     missing_ids = sorted(
-        authoritative_set
-        - set(canonical_by_id),
+        authoritative_set - set(canonical_by_id),
         key=int,
     )
 
@@ -392,9 +341,7 @@ def load_canonical_team_names(
             f"authoritative team IDs: {missing_ids[:50]}"
         )
 
-    _validate_canonical_team_name_uniqueness(
-        canonical_by_id
-    )
+    _validate_canonical_team_name_uniqueness(canonical_by_id)
 
     return canonical_by_id
 
@@ -402,10 +349,7 @@ def load_canonical_team_names(
 def output_path_for_season(
     season: int,
 ) -> Path:
-    return (
-        OUTPUT_DIR
-        / f"{season}_injuries.csv"
-    )
+    return OUTPUT_DIR / f"{season}_injuries.csv"
 
 
 def injuries_url(
@@ -413,6 +357,7 @@ def injuries_url(
     season: int,
     season_type: int,
 ) -> str:
+
     query = urllib.parse.urlencode(
         {
             "season": season,
@@ -420,32 +365,24 @@ def injuries_url(
         }
     )
 
-    return (
-        f"{INJURIES_URL}?{query}"
-    )
+    return f"{INJURIES_URL}?{query}"
 
 
 def validate_injuries_url(
     url: str,
 ) -> str:
-    text = str(
-        url or ""
-    ).strip()
 
-    parsed = urllib.parse.urlparse(
-        text
-    )
+    text = str(url or "").strip()
+    parsed = urllib.parse.urlparse(text)
 
     if parsed.scheme != "https":
         raise InjuryValidationError(
-            "Injuries URL must use HTTPS: "
-            f"{text!r}"
+            f"Injuries URL must use HTTPS: {text!r}"
         )
 
     if parsed.hostname != ESPN_SITE_HOST:
         raise InjuryValidationError(
-            "Unexpected injuries URL host: "
-            f"{text!r}"
+            f"Unexpected injuries URL host: {text!r}"
         )
 
     return text
@@ -458,9 +395,7 @@ def fetch_json(
     timeout: int = 30,
 ) -> dict:
 
-    url = validate_injuries_url(
-        url
-    )
+    url = validate_injuries_url(url)
 
     state.request_count += 1
 
@@ -478,37 +413,26 @@ def fetch_json(
             allowed_hosts={ESPN_SITE_HOST},
             timeout=timeout,
         ) as response:
+
             status = response.status
-            body = (
-                response.read()
-                .decode("utf-8")
-            )
+            body = response.read().decode("utf-8")
 
     except HTTPError as exc:
+
         error_body = ""
 
         try:
-            error_body = (
-                exc.read()
-                .decode("utf-8")
-            )
+            error_body = exc.read().decode("utf-8")
         except (HTTPException, OSError, UnicodeError, ValueError):
             pass
 
         failure = {
             "url": url,
-            "http_status": str(
-                exc.code
-            ),
-            "error": (
-                error_body
-                or str(exc)
-            ),
+            "http_status": str(exc.code),
+            "error": error_body or str(exc),
         }
 
-        state.request_failures.append(
-            failure
-        )
+        state.request_failures.append(failure)
 
         raise RuntimeError(
             "ESPN injuries request failed: "
@@ -517,50 +441,42 @@ def fetch_json(
         ) from exc
 
     except URLError as exc:
+
         failure = {
             "url": url,
             "http_status": "",
             "error": str(exc),
         }
 
-        state.request_failures.append(
-            failure
-        )
+        state.request_failures.append(failure)
 
         raise RuntimeError(
             f"ESPN injuries request failed: {exc}"
         ) from exc
 
     except Exception as exc:
+
         failure = {
             "url": url,
             "http_status": "",
             "error": str(exc),
         }
 
-        state.request_failures.append(
-            failure
-        )
+        state.request_failures.append(failure)
 
         raise RuntimeError(
             f"ESPN injuries request failed: {exc}"
         ) from exc
 
-    if (
-        status < 200
-        or status >= 300
-    ):
+    if status < 200 or status >= 300:
+
         failure = {
             "url": url,
-            "http_status": str(
-                status
-            ),
+            "http_status": str(status),
             "error": body,
         }
 
-        state.request_failures.append(
-            failure
-        )
+        state.request_failures.append(failure)
 
         raise RuntimeError(
             "ESPN injuries request returned "
@@ -568,46 +484,31 @@ def fetch_json(
         )
 
     try:
-        payload = json.loads(
-            body
-        )
+        payload = json.loads(body)
 
     except Exception as exc:
+
         failure = {
             "url": url,
-            "http_status": str(
-                status
-            ),
-            "error": (
-                f"JSON parse failed: {exc}"
-            ),
+            "http_status": str(status),
+            "error": f"JSON parse failed: {exc}",
         }
 
-        state.request_failures.append(
-            failure
-        )
+        state.request_failures.append(failure)
 
         raise RuntimeError(
             "ESPN injuries request returned malformed JSON"
         ) from exc
 
-    if not isinstance(
-        payload,
-        dict,
-    ):
+    if not isinstance(payload, dict):
+
         failure = {
             "url": url,
-            "http_status": str(
-                status
-            ),
-            "error": (
-                "JSON root is not an object"
-            ),
+            "http_status": str(status),
+            "error": "JSON root is not an object",
         }
 
-        state.request_failures.append(
-            failure
-        )
+        state.request_failures.append(failure)
 
         raise RuntimeError(
             "ESPN injuries request returned non-object JSON"
@@ -621,27 +522,19 @@ def parse_timestamp(
     *,
     label: str,
 ) -> tuple[str, datetime]:
-    text = str(
-        value or ""
-    ).strip()
+
+    text = str(value or "").strip()
 
     if not text:
-        raise InjuryValidationError(
-            f"{label} is blank"
-        )
+        raise InjuryValidationError(f"{label} is blank")
 
     normalized = text
 
     if normalized.endswith("Z"):
-        normalized = (
-            normalized[:-1]
-            + "+00:00"
-        )
+        normalized = normalized[:-1] + "+00:00"
 
     try:
-        parsed = datetime.fromisoformat(
-            normalized
-        )
+        parsed = datetime.fromisoformat(normalized)
 
     except ValueError as exc:
         raise InjuryValidationError(
@@ -653,12 +546,7 @@ def parse_timestamp(
             f"{label} lacks timezone information: {text!r}"
         )
 
-    return (
-        text,
-        parsed.astimezone(
-            timezone.utc
-        ),
-    )
+    return text, parsed.astimezone(timezone.utc)
 
 
 def report_age_days(
@@ -666,6 +554,7 @@ def report_age_days(
     *,
     state: RuntimeState,
 ) -> float:
+
     if state.provider_timestamp_utc is None:
         raise InjuryValidationError(
             "Provider timestamp is unavailable for "
@@ -673,18 +562,14 @@ def report_age_days(
         )
 
     age_seconds = (
-        state.provider_timestamp_utc
-        - report_date_utc
+        state.provider_timestamp_utc - report_date_utc
     ).total_seconds()
 
     # Small provider clock skew must not make a report stale.
     if age_seconds < 0:
         return 0.0
 
-    return (
-        age_seconds
-        / 86400.0
-    )
+    return age_seconds / 86400.0
 
 
 def validate_provider_envelope(
@@ -695,16 +580,11 @@ def validate_provider_envelope(
     state: RuntimeState,
 ) -> list[dict]:
 
-    status = str(
-        data.get("status") or ""
-    ).strip()
+    status = str(data.get("status") or "").strip()
 
     state.provider_status = status
 
-    if (
-        status
-        and status.casefold() != "success"
-    ):
+    if status and status.casefold() != "success":
         raise InjuryValidationError(
             "ESPN injuries payload status "
             f"is not success: {status!r}"
@@ -720,43 +600,25 @@ def validate_provider_envelope(
             "for freshness validation"
         )
 
-    (
-        _,
-        provider_timestamp_utc,
-    ) = parse_timestamp(
+    _, provider_timestamp_utc = parse_timestamp(
         provider_timestamp,
-        label=(
-            "ESPN injuries payload timestamp"
-        ),
+        label="ESPN injuries payload timestamp",
     )
 
-    state.provider_timestamp = (
-        provider_timestamp
-    )
-    state.provider_timestamp_utc = (
-        provider_timestamp_utc
-    )
+    state.provider_timestamp = provider_timestamp
+    state.provider_timestamp_utc = provider_timestamp_utc
 
-    season_obj = data.get(
-        "season"
-    )
+    season_obj = data.get("season")
 
-    if not isinstance(
-        season_obj,
-        dict,
-    ):
+    if not isinstance(season_obj, dict):
         raise InjuryValidationError(
             "ESPN injuries payload season "
             "field is not an object"
         )
 
-    provider_season = (
-        parse_positive_int(
-            season_obj.get("year"),
-            label=(
-                "ESPN injuries payload season.year"
-            ),
-        )
+    provider_season = parse_positive_int(
+        season_obj.get("year"),
+        label="ESPN injuries payload season.year",
     )
 
     state.provider_season = provider_season
@@ -768,42 +630,32 @@ def validate_provider_envelope(
             f"actual={provider_season}"
         )
 
-    raw_type = season_obj.get(
-        "type"
-    )
+    raw_type = season_obj.get("type")
 
-    if raw_type not in (
-        None,
-        "",
-    ):
-        provider_type = (
-            parse_positive_int(
-                raw_type,
-                label=(
-                    "ESPN injuries payload season.type"
-                ),
-            )
+    if raw_type not in (None, ""):
+
+        provider_type = parse_positive_int(
+            raw_type,
+            label="ESPN injuries payload season.type",
         )
 
-        state.provider_season_type = (
-            provider_type
-        )
+        state.provider_season_type = provider_type
 
-        if provider_type != season_type:
+        # The current-season injury feed may advance to postseason before
+        # the manually configured projection week advances.
+        if (
+            provider_type != season_type
+            and (season_type, provider_type) != (2, 3)
+        ):
             raise InjuryValidationError(
                 "ESPN injuries payload season_type mismatch: "
                 f"expected={season_type}, "
                 f"actual={provider_type}"
             )
 
-    injuries = data.get(
-        "injuries"
-    )
+    injuries = data.get("injuries")
 
-    if not isinstance(
-        injuries,
-        list,
-    ):
+    if not isinstance(injuries, list):
         raise InjuryValidationError(
             "ESPN injuries payload injuries "
             "field is not a list"
@@ -817,17 +669,13 @@ def extract_playercard_ids(
     *,
     context: str,
 ) -> set[str]:
-    links = athlete.get(
-        "links"
-    )
+
+    links = athlete.get("links")
 
     if links is None:
         return set()
 
-    if not isinstance(
-        links,
-        list,
-    ):
+    if not isinstance(links, list):
         raise InjuryValidationError(
             "Athlete links field is not a list "
             f"for {context}"
@@ -835,30 +683,21 @@ def extract_playercard_ids(
 
     playercard_ids: set[str] = set()
 
-    for link_index, link in enumerate(
-        links
-    ):
-        if not isinstance(
-            link,
-            dict,
-        ):
+    for link_index, link in enumerate(links):
+
+        if not isinstance(link, dict):
             raise InjuryValidationError(
                 "Athlete links contains non-object "
                 f"entry for {context}, "
                 f"link_index={link_index}"
             )
 
-        rel = link.get(
-            "rel"
-        )
+        rel = link.get("rel")
 
         if rel is None:
             continue
 
-        if not isinstance(
-            rel,
-            list,
-        ):
+        if not isinstance(rel, list):
             raise InjuryValidationError(
                 "Athlete link rel is not a list "
                 f"for {context}, "
@@ -868,34 +707,22 @@ def extract_playercard_ids(
         if "playercard" not in rel:
             continue
 
-        href = str(
-            link.get("href") or ""
-        ).strip()
+        href = str(link.get("href") or "").strip()
+        parsed = urllib.parse.urlparse(href)
 
-        parsed = urllib.parse.urlparse(
-            href
-        )
-
-        if parsed.scheme not in {
-            "http",
-            "https",
-        }:
+        if parsed.scheme not in {"http", "https"}:
             raise InjuryValidationError(
                 "Playercard link has unsupported scheme "
                 f"for {context}: {href!r}"
             )
 
-        if parsed.hostname not in (
-            ESPN_WEB_HOSTS
-        ):
+        if parsed.hostname not in ESPN_WEB_HOSTS:
             raise InjuryValidationError(
                 "Playercard link has unexpected host "
                 f"for {context}: {href!r}"
             )
 
-        match = PLAYER_ID_PATTERN.search(
-            parsed.path
-        )
+        match = PLAYER_ID_PATTERN.search(parsed.path)
 
         if not match:
             raise InjuryValidationError(
@@ -906,9 +733,7 @@ def extract_playercard_ids(
         playercard_ids.add(
             parse_positive_int_text(
                 match.group(1),
-                label=(
-                    f"playercard athlete id for {context}"
-                ),
+                label=f"playercard athlete id for {context}",
             )
         )
 
@@ -922,25 +747,18 @@ def extract_player_id(
     state: RuntimeState,
 ) -> str:
 
-    direct_id = str(
-        athlete.get("id") or ""
-    ).strip()
-
+    direct_id = str(athlete.get("id") or "").strip()
     parsed_direct = ""
 
     if direct_id:
-        parsed_direct = (
-            parse_positive_int_text(
-                direct_id,
-                label=f"athlete.id for {context}",
-            )
+        parsed_direct = parse_positive_int_text(
+            direct_id,
+            label=f"athlete.id for {context}",
         )
 
-    playercard_ids = (
-        extract_playercard_ids(
-            athlete,
-            context=context,
-        )
+    playercard_ids = extract_playercard_ids(
+        athlete,
+        context=context,
     )
 
     if len(playercard_ids) > 1:
@@ -966,12 +784,10 @@ def extract_player_id(
             f"playercard={playercard_id}"
         )
 
-    player_id = (
-        parsed_direct
-        or playercard_id
-    )
+    player_id = parsed_direct or playercard_id
 
     if not player_id:
+
         state.missing_player_id_count += 1
 
         raise InjuryValidationError(
@@ -987,20 +803,16 @@ def validate_athlete_team(
     team_id: str,
     context: str,
 ) -> None:
+
     if "team" not in athlete:
         return
 
-    team_obj = athlete.get(
-        "team"
-    )
+    team_obj = athlete.get("team")
 
     if team_obj is None:
         return
 
-    if not isinstance(
-        team_obj,
-        dict,
-    ):
+    if not isinstance(team_obj, dict):
         raise InjuryValidationError(
             f"Athlete team field is not an object for {context}"
         )
@@ -1012,13 +824,9 @@ def validate_athlete_team(
     if not raw_athlete_team_id:
         return
 
-    athlete_team_id = (
-        parse_positive_int_text(
-            raw_athlete_team_id,
-            label=(
-                f"athlete team.id for {context}"
-            ),
-        )
+    athlete_team_id = parse_positive_int_text(
+        raw_athlete_team_id,
+        label=f"athlete team.id for {context}",
     )
 
     if athlete_team_id != team_id:
@@ -1035,29 +843,22 @@ def position_abbreviation(
     *,
     context: str,
 ) -> str:
+
     if "position" not in athlete:
         return ""
 
-    position = athlete.get(
-        "position"
-    )
+    position = athlete.get("position")
 
     if position is None:
         return ""
 
-    if not isinstance(
-        position,
-        dict,
-    ):
+    if not isinstance(position, dict):
         raise InjuryValidationError(
             "Athlete position field is not an object "
             f"for {context}"
         )
 
-    return str(
-        position.get("abbreviation") or ""
-    ).strip()
-
+    return str(position.get("abbreviation") or "").strip()
 
 
 def _require_injury_team_entry(
@@ -1065,6 +866,7 @@ def _require_injury_team_entry(
     *,
     team_index: int,
 ) -> None:
+
     if not isinstance(team_entry, dict):
         raise InjuryValidationError(
             "ESPN injuries collection contains "
@@ -1079,10 +881,10 @@ def _require_authoritative_injury_team(
     *,
     state: RuntimeState,
 ) -> None:
+
     if team_id not in authoritative_set:
-        state.foreign_team_ids.add(
-            team_id
-        )
+
+        state.foreign_team_ids.add(team_id)
 
         raise InjuryValidationError(
             "ESPN injuries payload contains "
@@ -1095,6 +897,7 @@ def _require_injury_list(
     *,
     team_id: str,
 ) -> None:
+
     if not isinstance(injuries, list):
         raise InjuryValidationError(
             "ESPN injuries team entry injuries "
@@ -1108,6 +911,7 @@ def _record_injury_group_presence(
     *,
     state: RuntimeState,
 ) -> None:
+
     if injuries:
         state.provider_team_groups_with_injuries += 1
     else:
@@ -1120,6 +924,7 @@ def _require_injury_object(
     team_id: str,
     injury_index: int,
 ) -> None:
+
     if not isinstance(injury, dict):
         raise InjuryValidationError(
             "ESPN injuries team group contains "
@@ -1134,6 +939,7 @@ def _normalize_injury_id(
     *,
     context: str,
 ) -> str:
+
     if not injury_id:
         return injury_id
 
@@ -1148,6 +954,7 @@ def _require_injury_athlete(
     *,
     context: str,
 ) -> None:
+
     if not isinstance(athlete, dict):
         raise InjuryValidationError(
             "Injury athlete field is not "
@@ -1164,29 +971,21 @@ def build_rows(
     state: RuntimeState,
 ) -> list[dict[str, str]]:
 
-    authoritative_set = set(
-        authoritative_team_ids
-    )
+    authoritative_set = set(authoritative_team_ids)
 
     rows: list[dict[str, str]] = []
 
-    injury_id_records: dict[
-        str,
-        dict[str, str],
-    ] = {}
+    injury_id_records: dict[str, dict[str, str]] = {}
 
     output_identity_rows: dict[
         tuple[str, str, str, str],
         dict[str, str],
     ] = {}
 
-    state.provider_team_group_count = len(
-        team_entries
-    )
+    state.provider_team_group_count = len(team_entries)
 
-    for team_index, team_entry in enumerate(
-        team_entries
-    ):
+    for team_index, team_entry in enumerate(team_entries):
+
         _require_injury_team_entry(
             team_entry,
             team_index=team_index,
@@ -1200,9 +999,7 @@ def build_rows(
             ),
         )
 
-        state.provider_team_ids.add(
-            team_id
-        )
+        state.provider_team_ids.add(team_id)
 
         _require_authoritative_injury_team(
             team_id,
@@ -1210,33 +1007,24 @@ def build_rows(
             state=state,
         )
 
-        injuries = team_entry.get(
-            "injuries"
-        )
+        injuries = team_entry.get("injuries")
 
         _require_injury_list(
             injuries,
             team_id=team_id,
         )
 
-        state.raw_injury_count += len(
-            injuries
-        )
+        state.raw_injury_count += len(injuries)
 
         _record_injury_group_presence(
             injuries,
             state=state,
         )
 
-        canonical_team = (
-            canonical_by_id[
-                team_id
-            ]
-        )
+        canonical_team = canonical_by_id[team_id]
 
-        for injury_index, injury in enumerate(
-            injuries
-        ):
+        for injury_index, injury in enumerate(injuries):
+
             _require_injury_object(
                 injury,
                 team_id=team_id,
@@ -1248,18 +1036,14 @@ def build_rows(
                 f"injury_index={injury_index}"
             )
 
-            injury_id = str(
-                injury.get("id") or ""
-            ).strip()
+            injury_id = str(injury.get("id") or "").strip()
 
             injury_id = _normalize_injury_id(
                 injury_id,
                 context=context,
             )
 
-            athlete = injury.get(
-                "athlete"
-            )
+            athlete = injury.get("athlete")
 
             _require_injury_athlete(
                 athlete,
@@ -1303,24 +1087,14 @@ def build_rows(
                     f"for {context}"
                 )
 
-            (
-                report_date,
-                report_date_utc,
-            ) = parse_timestamp(
+            report_date, report_date_utc = parse_timestamp(
                 injury.get("date"),
-                label=(
-                    f"injury date for {context}"
-                ),
+                label=f"injury date for {context}",
             )
 
-            state.report_dates_utc.append(
-                report_date_utc
-            )
+            state.report_dates_utc.append(report_date_utc)
 
-            if (
-                report_date_utc.year
-                != season
-            ):
+            if report_date_utc.year != season:
                 state.report_year_mismatch_count += 1
 
             age_days = report_age_days(
@@ -1329,7 +1103,9 @@ def build_rows(
             )
 
             if age_days > MAX_REPORT_AGE_DAYS:
+
                 state.stale_injury_count += 1
+
                 continue
 
             state.fresh_injury_count += 1
@@ -1352,22 +1128,14 @@ def build_rows(
             }
 
             if injury_id:
-                prior_provider_row = (
-                    injury_id_records.get(
-                        injury_id
-                    )
-                )
 
-                if (
-                    prior_provider_row
-                    is not None
-                ):
+                prior_provider_row = injury_id_records.get(injury_id)
+
+                if prior_provider_row is not None:
+
                     state.duplicate_injury_id_count += 1
 
-                    if (
-                        prior_provider_row
-                        != row
-                    ):
+                    if prior_provider_row != row:
                         raise InjuryValidationError(
                             "Conflicting duplicate provider "
                             "injury ID: "
@@ -1378,21 +1146,14 @@ def build_rows(
 
                     continue
 
-                injury_id_records[
-                    injury_id
-                ] = row.copy()
+                injury_id_records[injury_id] = row.copy()
 
-            output_identity = (
-                provider_identity
-            )
+            output_identity = provider_identity
 
-            prior_row = (
-                output_identity_rows.get(
-                    output_identity
-                )
-            )
+            prior_row = output_identity_rows.get(output_identity)
 
             if prior_row is not None:
+
                 state.duplicate_output_identity_count += 1
 
                 if prior_row != row:
@@ -1406,13 +1167,9 @@ def build_rows(
 
                 continue
 
-            output_identity_rows[
-                output_identity
-            ] = row
+            output_identity_rows[output_identity] = row
 
-            rows.append(
-                row
-            )
+            rows.append(row)
 
     rows.sort(
         key=lambda sort_row: (
@@ -1434,19 +1191,16 @@ def validate_output_rows(
     canonical_by_id: dict[str, str],
     state: RuntimeState,
 ) -> None:
+
     canonical_to_id = {
         canonical: team_id
-        for team_id, canonical
-        in canonical_by_id.items()
+        for team_id, canonical in canonical_by_id.items()
     }
 
-    seen_identity: set[
-        tuple[str, str, str, str]
-    ] = set()
+    seen_identity: set[tuple[str, str, str, str]] = set()
 
-    for row_index, row in enumerate(
-        rows
-    ):
+    for row_index, row in enumerate(rows):
+
         if list(row.keys()) != OUTPUT_HEADERS:
             raise InjuryValidationError(
                 "Injury output row schema mismatch at "
@@ -1469,9 +1223,7 @@ def validate_output_rows(
                 f"actual={row_season}"
             )
 
-        team = str(
-            row.get("team") or ""
-        ).strip()
+        team = str(row.get("team") or "").strip()
 
         if team not in canonical_to_id:
             raise InjuryValidationError(
@@ -1481,18 +1233,14 @@ def validate_output_rows(
                 f"{team!r}"
             )
 
-        team_id = canonical_to_id[
-            team
-        ]
+        team_id = canonical_to_id[team]
 
-        player_id = (
-            parse_positive_int_text(
-                row.get("player_id"),
-                label=(
-                    "injury output player_id at "
-                    f"row_index={row_index}"
-                ),
-            )
+        player_id = parse_positive_int_text(
+            row.get("player_id"),
+            label=(
+                "injury output player_id at "
+                f"row_index={row_index}"
+            ),
         )
 
         player_name = str(
@@ -1517,10 +1265,7 @@ def validate_output_rows(
                 f"row_index={row_index}"
             )
 
-        (
-            report_date,
-            report_date_utc,
-        ) = parse_timestamp(
+        report_date, report_date_utc = parse_timestamp(
             row.get("report_date"),
             label=(
                 "injury output report_date at "
@@ -1555,17 +1300,15 @@ def validate_output_rows(
                 f"identity: {identity}"
             )
 
-        seen_identity.add(
-            identity
-        )
+        seen_identity.add(identity)
 
 
 def temporary_path(
     final_path: Path,
 ) -> Path:
+
     return final_path.with_name(
-        f".{final_path.name}."
-        f"{uuid.uuid4().hex}.tmp"
+        f".{final_path.name}.{uuid.uuid4().hex}.tmp"
     )
 
 
@@ -1573,11 +1316,13 @@ def write_staged_csv(
     path: Path,
     rows: list[dict[str, str]],
 ) -> None:
+
     with path.open(
         "w",
         newline="",
         encoding="utf-8",
     ) as handle:
+
         writer = csv.DictWriter(
             handle,
             fieldnames=OUTPUT_HEADERS,
@@ -1587,9 +1332,8 @@ def write_staged_csv(
         writer.writerows(rows)
 
         handle.flush()
-        os.fsync(
-            handle.fileno()
-        )
+
+        os.fsync(handle.fileno())
 
 
 def validate_staged_csv(
@@ -1600,19 +1344,16 @@ def validate_staged_csv(
     canonical_by_id: dict[str, str],
     state: RuntimeState,
 ) -> None:
+
     with path.open(
         "r",
         newline="",
         encoding="utf-8",
     ) as handle:
-        reader = csv.DictReader(
-            handle
-        )
 
-        fieldnames = (
-            reader.fieldnames
-            or []
-        )
+        reader = csv.DictReader(handle)
+
+        fieldnames = reader.fieldnames or []
 
         if fieldnames != OUTPUT_HEADERS:
             raise InjuryValidationError(
@@ -1620,9 +1361,7 @@ def validate_staged_csv(
                 "header mismatch"
             )
 
-        rows = list(
-            reader
-        )
+        rows = list(reader)
 
     if rows != expected_rows:
         raise InjuryValidationError(
@@ -1646,16 +1385,16 @@ def publish_atomic(
     canonical_by_id: dict[str, str],
     state: RuntimeState,
 ) -> bool:
+
     output_path.parent.mkdir(
         parents=True,
         exist_ok=True,
     )
 
-    temp_path = temporary_path(
-        output_path
-    )
+    temp_path = temporary_path(output_path)
 
     try:
+
         write_staged_csv(
             temp_path,
             rows,
@@ -1671,8 +1410,7 @@ def publish_atomic(
 
         if (
             output_path.exists()
-            and output_path.read_bytes()
-            == temp_path.read_bytes()
+            and output_path.read_bytes() == temp_path.read_bytes()
         ):
             return False
 
@@ -1684,10 +1422,10 @@ def publish_atomic(
         return True
 
     finally:
+
         try:
-            temp_path.unlink(
-                missing_ok=True
-            )
+            temp_path.unlink(missing_ok=True)
+
         except OSError:
             pass
 
@@ -1695,41 +1433,31 @@ def publish_atomic(
 def report_date_range(
     state: RuntimeState,
 ) -> tuple[str, str]:
+
     if not state.report_dates_utc:
         return "", ""
 
-    minimum = min(
-        state.report_dates_utc
-    )
+    minimum = min(state.report_dates_utc)
+    maximum = max(state.report_dates_utc)
 
-    maximum = max(
-        state.report_dates_utc
-    )
-
-    return (
-        minimum.isoformat(),
-        maximum.isoformat(),
-    )
-
+    return minimum.isoformat(), maximum.isoformat()
 
 
 def _injury_status_counts(
     rows: list[dict[str, str]],
 ) -> Counter:
+
     return Counter(
-        str(
-            row.get("game_status") or ""
-        ).strip()
+        str(row.get("game_status") or "").strip()
         for row in rows
-        if str(
-            row.get("game_status") or ""
-        ).strip()
+        if str(row.get("game_status") or "").strip()
     )
 
 
 def _injury_freshness_outcome(
     state: RuntimeState,
 ) -> str:
+
     if (
         state.raw_injury_count > 0
         and state.fresh_injury_count == 0
@@ -1754,17 +1482,12 @@ def _add_injury_output_details(
     output_path: Optional[Path],
     output_modified: Optional[bool],
 ) -> None:
+
     if output_path is not None:
-        details[
-            "output_path"
-        ] = str(
-            output_path
-        )
+        details["output_path"] = str(output_path)
 
     if output_modified is not None:
-        details[
-            "output_modified"
-        ] = output_modified
+        details["output_modified"] = output_modified
 
 
 def update_report_details(
@@ -1777,22 +1500,18 @@ def update_report_details(
     output_path: Optional[Path],
     output_modified: Optional[bool],
 ) -> None:
+
     status_counts = _injury_status_counts(rows)
 
     represented_names = {
-        str(
-            row.get("team") or ""
-        ).strip()
+        str(row.get("team") or "").strip()
         for row in rows
-        if str(
-            row.get("team") or ""
-        ).strip()
+        if str(row.get("team") or "").strip()
     }
 
     canonical_to_id = {
         canonical: team_id
-        for team_id, canonical
-        in canonical_by_id.items()
+        for team_id, canonical in canonical_by_id.items()
     }
 
     represented_ids = sorted(
@@ -1805,21 +1524,12 @@ def update_report_details(
     )
 
     unique_players = {
-        str(
-            row.get("player_id") or ""
-        ).strip()
+        str(row.get("player_id") or "").strip()
         for row in rows
-        if str(
-            row.get("player_id") or ""
-        ).strip()
+        if str(row.get("player_id") or "").strip()
     }
 
-    (
-        report_date_min,
-        report_date_max,
-    ) = report_date_range(
-        state
-    )
+    report_date_min, report_date_max = report_date_range(state)
 
     details: dict[str, object] = {
         "provider_status": state.provider_status,
@@ -1879,17 +1589,9 @@ def update_report_details(
             state.raw_injury_count > 0
             and state.fresh_injury_count == 0
         ),
-        "freshness_outcome": (
-            _injury_freshness_outcome(
-                state
-            )
-        ),
-        "published_injury_count": len(
-            rows
-        ),
-        "unique_player_count": len(
-            unique_players
-        ),
+        "freshness_outcome": _injury_freshness_outcome(state),
+        "published_injury_count": len(rows),
+        "unique_player_count": len(unique_players),
         "duplicate_provider_injury_id_count": (
             state.duplicate_injury_id_count
         ),
@@ -1900,16 +1602,10 @@ def update_report_details(
             state.missing_player_id_count
         ),
         "status_counts": dict(
-            sorted(
-                status_counts.items()
-            )
+            sorted(status_counts.items())
         ),
-        "provider_report_date_min": (
-            report_date_min
-        ),
-        "provider_report_date_max": (
-            report_date_max
-        ),
+        "provider_report_date_min": report_date_min,
+        "provider_report_date_max": report_date_max,
         "report_year_mismatch_count": (
             state.report_year_mismatch_count
         ),
@@ -1922,21 +1618,18 @@ def update_report_details(
         output_modified=output_modified,
     )
 
-    report.update_details(
-        details
-    )
+    report.update_details(details)
 
 
 def run(
     report: PipelineReporter,
 ) -> int:
+
     state = RuntimeState()
 
-    (
-        season,
-        season_type,
-        week,
-    ) = load_current_week_config(CURRENT_WEEK_CONFIG_PATH)
+    season, season_type, week = load_current_week_config(
+        CURRENT_WEEK_CONFIG_PATH
+    )
 
     report.season = season
     report.week = week
@@ -1946,43 +1639,25 @@ def run(
         season_type,
     )
 
-    output_path = (
-        output_path_for_season(
-            season
-        )
-    )
+    output_path = output_path_for_season(season)
 
-    report.add_output(
-        output_path
-    )
+    report.add_output(output_path)
 
-    authoritative_team_ids: list[
-        str
-    ] = []
-
-    canonical_by_id: dict[
-        str,
-        str,
-    ] = {}
-
-    rows: list[
-        dict[str, str]
-    ] = []
+    authoritative_team_ids: list[str] = []
+    canonical_by_id: dict[str, str] = {}
+    rows: list[dict[str, str]] = []
 
     output_modified: Optional[bool] = None
 
     try:
-        authoritative_team_ids = (
-            load_authoritative_team_ids(
-                season=season,
-                season_type=season_type,
-            )
+
+        authoritative_team_ids = load_authoritative_team_ids(
+            season=season,
+            season_type=season_type,
         )
 
-        canonical_by_id = (
-            load_canonical_team_names(
-                authoritative_team_ids
-            )
+        canonical_by_id = load_canonical_team_names(
+            authoritative_team_ids
         )
 
         url = injuries_url(
@@ -1995,21 +1670,26 @@ def run(
             state=state,
         )
 
-        team_entries = (
-            validate_provider_envelope(
-                data,
-                season=season,
-                season_type=season_type,
-                state=state,
-            )
+        team_entries = validate_provider_envelope(
+            data,
+            season=season,
+            season_type=season_type,
+            state=state,
         )
+
+        if season_type == 2 and state.provider_season_type == 3:
+
+            report.warning(
+                "ESPN injuries payload season_type transition accepted "
+                f"for season={season}: expected={season_type}, "
+                f"actual={state.provider_season_type}. "
+                "Using current-season injury data; configured week unchanged."
+            )
 
         rows = build_rows(
             team_entries,
             season=season,
-            authoritative_team_ids=(
-                authoritative_team_ids
-            ),
+            authoritative_team_ids=authoritative_team_ids,
             canonical_by_id=canonical_by_id,
             state=state,
         )
@@ -2018,6 +1698,7 @@ def run(
             state.raw_injury_count > 0
             and state.fresh_injury_count == 0
         ):
+
             report.warning(
                 "ESPN returned only stale injury records; "
                 "all stale records were excluded and zero "
@@ -2029,6 +1710,7 @@ def run(
             )
 
         elif state.stale_injury_count:
+
             report.warning(
                 "Excluded stale ESPN injury records: "
                 f"stale={state.stale_injury_count}, "
@@ -2059,9 +1741,7 @@ def run(
         update_report_details(
             report,
             state,
-            authoritative_team_ids=(
-                authoritative_team_ids
-            ),
+            authoritative_team_ids=authoritative_team_ids,
             canonical_by_id=canonical_by_id,
             rows=rows,
             output_path=output_path,
@@ -2071,6 +1751,7 @@ def run(
         return 0
 
     except Exception:
+
         report.set_rows(
             rows_in=state.raw_injury_count,
             rows_out=len(rows),
@@ -2079,9 +1760,7 @@ def run(
         update_report_details(
             report,
             state,
-            authoritative_team_ids=(
-                authoritative_team_ids
-            ),
+            authoritative_team_ids=authoritative_team_ids,
             canonical_by_id=canonical_by_id,
             rows=rows,
             output_path=output_path,
@@ -2092,6 +1771,7 @@ def run(
 
 
 def main() -> int:
+
     with PipelineReporter(
         script=SCRIPT_PATH,
         stage="00_intake",
@@ -2103,28 +1783,22 @@ def main() -> int:
             "source": "ESPN Site API",
         },
     ) as report:
+
         report.set_detail(
             "output_modified",
             False,
         )
 
-        report.add_input(
-            CURRENT_WEEK_CONFIG_PATH
-        )
-        report.add_input(
-            LEAGUE_MASTER_PATH
-        )
-        report.add_input(
-            TEAM_MAP_PATH
-        )
+        report.add_input(CURRENT_WEEK_CONFIG_PATH)
+        report.add_input(LEAGUE_MASTER_PATH)
+        report.add_input(TEAM_MAP_PATH)
 
-        return run(
-            report
-        )
+        return run(report)
 
-    raise RuntimeError("context manager unexpectedly suppressed an exception")
+    raise RuntimeError(
+        "context manager unexpectedly suppressed an exception"
+    )
+
 
 if __name__ == "__main__":
-    raise SystemExit(
-        main()
-    )
+    raise SystemExit(main())
