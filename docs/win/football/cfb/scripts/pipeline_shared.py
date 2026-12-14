@@ -8,6 +8,7 @@ import math
 import os
 import sys
 import uuid
+from functools import lru_cache
 from pathlib import Path
 from types import ModuleType
 from typing import Any, Optional
@@ -185,6 +186,307 @@ def validate_game_ids(
     frame["game_id"] = game_ids
 
 
+@lru_cache(maxsize=8)
+def schedule_week_types(
+    season: int,
+    schedule_path: Optional[Path] = None,
+) -> dict[int, int]:
+    """Read authoritative continuous week numbers and ESPN season types."""
+
+    path = schedule_path or (
+        CFB_ROOT
+        / "00_intake"
+        / "schedule"
+        / f"{season}_schedule.csv"
+    )
+
+    mapping: dict[int, int] = {}
+
+    with path.open(
+        "r",
+        newline="",
+        encoding="utf-8-sig",
+    ) as handle:
+        reader = csv.DictReader(handle)
+
+        required = {
+            "season",
+            "season_type",
+            "week",
+        }
+
+        if not required.issubset(
+            set(reader.fieldnames or [])
+        ):
+            raise RuntimeError(
+                f"{path}: missing schedule identity columns"
+            )
+
+        for line, row in enumerate(reader, start=2):
+            year = _required_integer(
+                row.get("season"),
+                f"{path}:{line} season",
+            )
+
+            kind = _required_integer(
+                row.get("season_type"),
+                f"{path}:{line} season_type",
+            )
+
+            week = _required_integer(
+                row.get("week"),
+                f"{path}:{line} week",
+            )
+
+            if (
+                year != season
+                or kind not in {2, 3}
+                or week <= 0
+            ):
+                raise RuntimeError(
+                    f"{path}:{line}: invalid season/week identity"
+                )
+
+            if mapping.setdefault(week, kind) != kind:
+                raise RuntimeError(
+                    f"{path}: mixed season types "
+                    f"in internal week {week}"
+                )
+
+    if not mapping:
+        raise RuntimeError(
+            f"{path}: no schedule weeks"
+        )
+
+    regular = [
+        week
+        for week, kind in mapping.items()
+        if kind == 2
+    ]
+
+    postseason = [
+        week
+        for week, kind in mapping.items()
+        if kind == 3
+    ]
+
+    if postseason and (
+        not regular
+        or min(postseason) <= max(regular)
+    ):
+        raise RuntimeError(
+            f"{path}: postseason weeks overlap "
+            "regular-season history"
+        )
+
+    return mapping
+
+
+def expected_week_season_type(
+    season: int,
+    target_type: int,
+    week: int,
+) -> int:
+    if target_type != 3:
+        return target_type
+
+    mapping = schedule_week_types(
+        int(season)
+    )
+
+    if week not in mapping:
+        raise RuntimeError(
+            f"Season {season}: internal week "
+            f"{week} missing from schedule"
+        )
+
+    return mapping[week]
+
+
+def continuous_history_result_paths(
+    results_dir: Path,
+    season: int,
+    target_type: int,
+    target_week: int,
+) -> list[Path]:
+    if (
+        target_type == 3
+        and expected_week_season_type(
+            season,
+            target_type,
+            target_week,
+        ) != 3
+    ):
+        raise RuntimeError(
+            f"Season {season}: target week "
+            f"{target_week} is not postseason"
+        )
+
+    return [
+        results_dir
+        / (
+            f"{season}_"
+            f"{expected_week_season_type(season, target_type, week)}_"
+            f"{week}.csv"
+        )
+        for week in range(1, target_week)
+    ]
+
+
+def normalize_postseason_schedule(
+    existing_rows: list[dict[str, str]],
+    pulled: dict[str, dict[str, str]],
+    season: int,
+    target_week: int,
+) -> tuple[int, str]:
+    """Keep ESPN phase identity and continuous internal week numbering."""
+
+    regular_weeks: set[int] = set()
+
+    existing_by_id = {
+        str(row.get("game_id", "")): row
+        for row in existing_rows
+    }
+
+    for row in [
+        *existing_rows,
+        *pulled.values(),
+    ]:
+        year = _required_integer(
+            row.get("season"),
+            "schedule season",
+        )
+
+        kind = _required_integer(
+            row.get("season_type"),
+            "schedule season_type",
+        )
+
+        week = _required_integer(
+            row.get("week"),
+            "schedule week",
+        )
+
+        if (
+            year != season
+            or kind not in {2, 3}
+            or week <= 0
+        ):
+            raise RuntimeError(
+                "Invalid schedule identity during "
+                "postseason normalization"
+            )
+
+        if kind == 2:
+            regular_weeks.add(week)
+
+    if not regular_weeks:
+        raise RuntimeError(
+            "Cannot normalize postseason without "
+            "regular-season schedule"
+        )
+
+    offset = max(regular_weeks)
+
+    if regular_weeks != set(
+        range(1, offset + 1)
+    ):
+        raise RuntimeError(
+            "Regular-season schedule weeks are incomplete"
+        )
+
+    postseason = [
+        row
+        for row in pulled.values()
+        if _required_integer(
+            row.get("season_type"),
+            "schedule season_type",
+        ) == 3
+    ]
+
+    if not postseason:
+        raise RuntimeError(
+            "ESPN returned no postseason schedule games"
+        )
+
+    raw_weeks = {
+        _required_integer(
+            row.get("week"),
+            "ESPN postseason week",
+        )
+        for row in postseason
+    }
+
+    if max(raw_weeks) <= offset:
+        mode = "offset_provider_week"
+
+    elif min(raw_weeks) > offset:
+        mode = "provider_already_continuous"
+
+    else:
+        raise RuntimeError(
+            "Ambiguous ESPN postseason week numbering: "
+            f"{sorted(raw_weeks)}"
+        )
+
+    for row in postseason:
+        raw_week = _required_integer(
+            row.get("week"),
+            "ESPN postseason week",
+        )
+
+        normalized_week = (
+            offset + raw_week
+            if mode == "offset_provider_week"
+            else raw_week
+        )
+
+        row["week"] = str(normalized_week)
+
+    for game_id, row in pulled.items():
+        prior = existing_by_id.get(game_id)
+
+        if prior is not None and (
+            str(prior.get("season_type"))
+            != str(row.get("season_type"))
+            or str(prior.get("week"))
+            != str(row.get("week"))
+        ):
+            raise RuntimeError(
+                "Schedule phase/week changed "
+                f"for existing game {game_id}"
+            )
+
+    merged = {
+        **existing_by_id,
+        **pulled,
+    }
+
+    post_weeks = {
+        _required_integer(
+            row.get("week"),
+            "internal postseason week",
+        )
+        for row in merged.values()
+        if _required_integer(
+            row.get("season_type"),
+            "schedule season_type",
+        ) == 3
+    }
+
+    if (
+        not post_weeks
+        or min(post_weeks) <= offset
+        or target_week not in post_weeks
+    ):
+        raise RuntimeError(
+            f"Target postseason week {target_week} "
+            f"not valid; available weeks={sorted(post_weeks)}"
+        )
+
+    return offset, mode
+
+
 def weekly_schedule_path(week: int) -> Path:
     return (
         CFB_ROOT
@@ -297,6 +599,7 @@ def format_american(number: Optional[float]) -> str:
     if number is None or number == 0:
         return ""
     return str(int(round(number)))
+
 
 def add_projection_core_arguments(parser: Any) -> None:
     parser.add_argument(
@@ -451,6 +754,7 @@ def write_atomic_csv_rows(
         except OSError:
             pass
 
+
 def validate_target_columns(
     frame: Any,
     label: str,
@@ -529,6 +833,7 @@ def stage_dataframe_csv(
         low_memory=False,
     )
 
+
 def resolve_weekly_report_target(
     report: Any,
     config_path: Path,
@@ -588,6 +893,7 @@ def prepare_schedule_coverage(
         sorted(target_ids - candidate_ids),
         sorted(candidate_ids - target_ids),
     )
+
 
 def require_schedule_coverage(
     candidate: Any,

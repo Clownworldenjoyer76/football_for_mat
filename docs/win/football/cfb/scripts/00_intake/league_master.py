@@ -26,7 +26,6 @@ from urllib.parse import (
 from urllib.request import Request
 
 
-
 SCRIPT_PATH = Path(__file__).resolve()
 SCRIPTS_DIR = SCRIPT_PATH.parents[1]
 CFB_ROOT = SCRIPT_PATH.parents[2]
@@ -43,52 +42,25 @@ from pipeline_shared import (
 from type_support import ScalarValue
 
 
-CURRENT_WEEK_CONFIG_PATH = (
-    CFB_ROOT
-    / "config"
-    / "current_week.yaml"
-)
+CURRENT_WEEK_CONFIG_PATH = CFB_ROOT / "config" / "current_week.yaml"
 
-TEAM_MASTER_PATH = (
-    CFB_ROOT
-    / "data"
-    / "master"
-    / "team_master.csv"
-)
-
-LEAGUE_MASTER_PATH = (
-    CFB_ROOT
-    / "data"
-    / "master"
-    / "league_master.csv"
-)
-
-LEAGUE_STANDINGS_PATH = (
-    CFB_ROOT
-    / "data"
-    / "master"
-    / "league_standings.csv"
-)
+TEAM_MASTER_PATH = CFB_ROOT / "data" / "master" / "team_master.csv"
+LEAGUE_MASTER_PATH = CFB_ROOT / "data" / "master" / "league_master.csv"
+LEAGUE_STANDINGS_PATH = CFB_ROOT / "data" / "master" / "league_standings.csv"
 
 REPORT_ROOT = CFB_ROOT / "errors"
 
-SCRIPT_VERSION = (
-    "cfb-league-master-v3-retries-2026-09-15"
-)
+SCRIPT_VERSION = "cfb-league-master-v4-postseason-membership-2026-12-14"
 
 ESPN_BASE = (
     "https://sports.core.api.espn.com/v2/"
     "sports/football/leagues/college-football"
 )
+
 ESPN_CORE_HOST = "sports.core.api.espn.com"
 
-TEAM_ID_PATTERN = re.compile(
-    r"/teams/(\d+)(?:[/?]|$)"
-)
-
-GROUP_ID_PATTERN = re.compile(
-    r"/groups/([^/?]+)(?:[/?]|$)"
-)
+TEAM_ID_PATTERN = re.compile(r"/teams/(\d+)(?:[/?]|$)")
+GROUP_ID_PATTERN = re.compile(r"/groups/([^/?]+)(?:[/?]|$)")
 
 MASTER_COLUMNS = [
     "team_id",
@@ -118,16 +90,13 @@ STANDINGS_COLUMNS = [
     "season_type",
 ]
 
-
-TRANSIENT_HTTP_STATUSES = frozenset(
-    {
-        429,
-        500,
-        502,
-        503,
-        504,
-    }
-)
+TRANSIENT_HTTP_STATUSES = frozenset({
+    429,
+    500,
+    502,
+    503,
+    504,
+})
 
 MAX_REQUEST_ATTEMPTS = 4
 
@@ -140,26 +109,18 @@ RETRY_BACKOFF_SECONDS = (
 
 @dataclass
 class RuntimeState:
-    group_cache: dict[str, dict] = field(
-        default_factory=dict
-    )
-    collection_cache: dict[str, dict] = field(
-        default_factory=dict
-    )
-    team_cache: dict[str, dict] = field(
-        default_factory=dict
-    )
+    group_cache: dict[str, dict] = field(default_factory=dict)
+    collection_cache: dict[str, dict] = field(default_factory=dict)
+    team_cache: dict[str, dict] = field(default_factory=dict)
+
     request_count: int = 0
     request_attempt_count: int = 0
     request_retry_count: int = 0
     recovered_transient_requests: int = 0
     exhausted_transient_failures: int = 0
-    request_failures: list[dict[str, str]] = field(
-        default_factory=list
-    )
-    retry_details: list[dict[str, str]] = field(
-        default_factory=list
-    )
+
+    request_failures: list[dict[str, str]] = field(default_factory=list)
+    retry_details: list[dict[str, str]] = field(default_factory=list)
 
 
 def groups_url(
@@ -172,16 +133,10 @@ def groups_url(
     )
 
 
-def normalize_ref_url(
-    value: ScalarValue,
-) -> str:
-    url = str(
-        value or ""
-    ).strip()
+def normalize_ref_url(value: ScalarValue) -> str:
+    url = str(value or "").strip()
 
-    if url.startswith(
-        "http://sports.core.api.espn.com/"
-    ):
+    if url.startswith("http://sports.core.api.espn.com/"):
         url = (
             "https://sports.core.api.espn.com/"
             + url[len("http://sports.core.api.espn.com/"):]
@@ -197,16 +152,13 @@ def normalize_ref_url(
     return url
 
 
-
 def _require_fetch_json_url(
     url: str,
     *,
     label: str,
 ) -> None:
     if not url:
-        raise ValueError(
-            f"{label} URL is blank"
-        )
+        raise ValueError(f"{label} URL is blank")
 
 
 def _fetch_json_response(
@@ -219,35 +171,25 @@ def _fetch_json_response(
         allowed_hosts={ESPN_CORE_HOST},
         timeout=timeout,
     ) as response:
-        status = int(
-            response.status
-        )
+        status = int(response.status)
+        body = response.read().decode("utf-8")
 
-        body = (
-            response.read()
-            .decode(
-                "utf-8"
-            )
-        )
-
-    return (
-        status,
-        body,
-    )
+    return status, body
 
 
-def _read_fetch_http_error_body(
-    exc: HTTPError,
-) -> str:
+def _read_fetch_http_error_body(exc: HTTPError) -> str:
     try:
-        return (
-            exc.read()
-            .decode(
-                "utf-8",
-                errors="replace",
-            )
+        return exc.read().decode(
+            "utf-8",
+            errors="replace",
         )
-    except (HTTPException, OSError, UnicodeError, ValueError):
+
+    except (
+        HTTPException,
+        OSError,
+        UnicodeError,
+        ValueError,
+    ):
         return ""
 
 
@@ -269,33 +211,22 @@ def _parse_fetch_json_payload(
     state: RuntimeState,
 ) -> object:
     try:
-        return json.loads(
-            body
-        )
+        return json.loads(body)
+
     except Exception as exc:
         failure = {
             "label": label,
             "url": url,
-            "status": str(
-                status
-            ),
-            "attempt": str(
-                attempt_number
-            ),
+            "status": str(status),
+            "attempt": str(attempt_number),
             "transient": "false",
-            "error": (
-                "JSON parse failed: "
-                f"{exc}"
-            ),
+            "error": f"JSON parse failed: {exc}",
         }
 
-        state.request_failures.append(
-            failure
-        )
+        state.request_failures.append(failure)
 
         raise RuntimeError(
-            f"{label} returned malformed JSON: "
-            f"url={url}"
+            f"{label} returned malformed JSON: url={url}"
         ) from exc
 
 
@@ -308,32 +239,20 @@ def _require_fetch_json_object(
     attempt_number: int,
     state: RuntimeState,
 ) -> dict:
-    if not isinstance(
-        payload,
-        dict,
-    ):
+    if not isinstance(payload, dict):
         failure = {
             "label": label,
             "url": url,
-            "status": str(
-                status
-            ),
-            "attempt": str(
-                attempt_number
-            ),
+            "status": str(status),
+            "attempt": str(attempt_number),
             "transient": "false",
-            "error": (
-                "response JSON is not an object"
-            ),
+            "error": "response JSON is not an object",
         }
 
-        state.request_failures.append(
-            failure
-        )
+        state.request_failures.append(failure)
 
         raise RuntimeError(
-            f"{label} returned non-object JSON: "
-            f"url={url}"
+            f"{label} returned non-object JSON: url={url}"
         )
 
     return payload
@@ -346,23 +265,17 @@ def fetch_json(
     state: RuntimeState,
     timeout: int = 20,
 ) -> dict:
-
     payload: object
-
     body: str
     status: int
 
-    url = normalize_ref_url(
-        url
-    )
+    url = normalize_ref_url(url)
 
     _require_fetch_json_url(
         url,
         label=label,
     )
 
-    # Count the requested resource once regardless
-    # of how many network attempts are required.
     state.request_count += 1
 
     for attempt_number in range(
@@ -374,71 +287,44 @@ def fetch_json(
         request = Request(
             url,
             headers={
-                "User-Agent": (
-                    "cfb-league-master/3.0"
-                ),
+                "User-Agent": "cfb-league-master/3.0",
                 "Accept": "application/json",
             },
         )
 
         try:
-            (
-                status,
-                body,
-            ) = _fetch_json_response(
+            status, body = _fetch_json_response(
                 request,
                 timeout=timeout,
             )
 
         except HTTPError as exc:
-            error_body = (
-                _read_fetch_http_error_body(
-                    exc
-                )
-            )
+            error_body = _read_fetch_http_error_body(exc)
 
             is_transient = (
-                exc.code
-                in TRANSIENT_HTTP_STATUSES
+                exc.code in TRANSIENT_HTTP_STATUSES
             )
 
             if (
                 is_transient
-                and attempt_number
-                < MAX_REQUEST_ATTEMPTS
+                and attempt_number < MAX_REQUEST_ATTEMPTS
             ):
-                delay_seconds = (
-                    RETRY_BACKOFF_SECONDS[
-                        attempt_number - 1
-                    ]
-                )
+                delay_seconds = RETRY_BACKOFF_SECONDS[
+                    attempt_number - 1
+                ]
 
                 state.request_retry_count += 1
 
-                state.retry_details.append(
-                    {
-                        "label": label,
-                        "url": url,
-                        "attempt": str(
-                            attempt_number
-                        ),
-                        "status": str(
-                            exc.code
-                        ),
-                        "error": (
-                            error_body[:1000]
-                            or str(exc)
-                        ),
-                        "delay_seconds": str(
-                            delay_seconds
-                        ),
-                    }
-                )
+                state.retry_details.append({
+                    "label": label,
+                    "url": url,
+                    "attempt": str(attempt_number),
+                    "status": str(exc.code),
+                    "error": error_body[:1000] or str(exc),
+                    "delay_seconds": str(delay_seconds),
+                })
 
-                time.sleep(
-                    delay_seconds
-                )
-
+                time.sleep(delay_seconds)
                 continue
 
             _record_exhausted_transient_failure(
@@ -449,24 +335,13 @@ def fetch_json(
             failure = {
                 "label": label,
                 "url": url,
-                "status": str(
-                    exc.code
-                ),
-                "attempt": str(
-                    attempt_number
-                ),
-                "transient": str(
-                    is_transient
-                ).lower(),
-                "error": (
-                    error_body[:2000]
-                    or str(exc)
-                ),
+                "status": str(exc.code),
+                "attempt": str(attempt_number),
+                "transient": str(is_transient).lower(),
+                "error": error_body[:2000] or str(exc),
             }
 
-            state.request_failures.append(
-                failure
-            )
+            state.request_failures.append(failure)
 
             raise RuntimeError(
                 f"{label} request failed: "
@@ -477,43 +352,24 @@ def fetch_json(
                 f"error={failure['error']}"
             ) from exc
 
-        except (
-            URLError,
-            TimeoutError,
-        ) as exc:
-            if (
-                attempt_number
-                < MAX_REQUEST_ATTEMPTS
-            ):
-                delay_seconds = (
-                    RETRY_BACKOFF_SECONDS[
-                        attempt_number - 1
-                    ]
-                )
+        except (URLError, TimeoutError) as exc:
+            if attempt_number < MAX_REQUEST_ATTEMPTS:
+                delay_seconds = RETRY_BACKOFF_SECONDS[
+                    attempt_number - 1
+                ]
 
                 state.request_retry_count += 1
 
-                state.retry_details.append(
-                    {
-                        "label": label,
-                        "url": url,
-                        "attempt": str(
-                            attempt_number
-                        ),
-                        "status": "",
-                        "error": str(
-                            exc
-                        )[:1000],
-                        "delay_seconds": str(
-                            delay_seconds
-                        ),
-                    }
-                )
+                state.retry_details.append({
+                    "label": label,
+                    "url": url,
+                    "attempt": str(attempt_number),
+                    "status": "",
+                    "error": str(exc)[:1000],
+                    "delay_seconds": str(delay_seconds),
+                })
 
-                time.sleep(
-                    delay_seconds
-                )
-
+                time.sleep(delay_seconds)
                 continue
 
             state.exhausted_transient_failures += 1
@@ -522,18 +378,12 @@ def fetch_json(
                 "label": label,
                 "url": url,
                 "status": "",
-                "attempt": str(
-                    attempt_number
-                ),
+                "attempt": str(attempt_number),
                 "transient": "true",
-                "error": str(
-                    exc
-                )[:2000],
+                "error": str(exc)[:2000],
             }
 
-            state.request_failures.append(
-                failure
-            )
+            state.request_failures.append(failure)
 
             raise RuntimeError(
                 f"{label} request failed after "
@@ -546,67 +396,43 @@ def fetch_json(
                 "label": label,
                 "url": url,
                 "status": "",
-                "attempt": str(
-                    attempt_number
-                ),
+                "attempt": str(attempt_number),
                 "transient": "false",
-                "error": str(
-                    exc
-                )[:2000],
+                "error": str(exc)[:2000],
             }
 
-            state.request_failures.append(
-                failure
-            )
+            state.request_failures.append(failure)
 
             raise RuntimeError(
                 f"{label} request failed: "
                 f"url={url}, error={exc}"
             ) from exc
 
-        if (
-            status < 200
-            or status >= 300
-        ):
+        if status < 200 or status >= 300:
             is_transient = (
-                status
-                in TRANSIENT_HTTP_STATUSES
+                status in TRANSIENT_HTTP_STATUSES
             )
 
             if (
                 is_transient
-                and attempt_number
-                < MAX_REQUEST_ATTEMPTS
+                and attempt_number < MAX_REQUEST_ATTEMPTS
             ):
-                delay_seconds = (
-                    RETRY_BACKOFF_SECONDS[
-                        attempt_number - 1
-                    ]
-                )
+                delay_seconds = RETRY_BACKOFF_SECONDS[
+                    attempt_number - 1
+                ]
 
                 state.request_retry_count += 1
 
-                state.retry_details.append(
-                    {
-                        "label": label,
-                        "url": url,
-                        "attempt": str(
-                            attempt_number
-                        ),
-                        "status": str(
-                            status
-                        ),
-                        "error": body[:1000],
-                        "delay_seconds": str(
-                            delay_seconds
-                        ),
-                    }
-                )
+                state.retry_details.append({
+                    "label": label,
+                    "url": url,
+                    "attempt": str(attempt_number),
+                    "status": str(status),
+                    "error": body[:1000],
+                    "delay_seconds": str(delay_seconds),
+                })
 
-                time.sleep(
-                    delay_seconds
-                )
-
+                time.sleep(delay_seconds)
                 continue
 
             _record_exhausted_transient_failure(
@@ -617,21 +443,13 @@ def fetch_json(
             failure = {
                 "label": label,
                 "url": url,
-                "status": str(
-                    status
-                ),
-                "attempt": str(
-                    attempt_number
-                ),
-                "transient": str(
-                    is_transient
-                ).lower(),
+                "status": str(status),
+                "attempt": str(attempt_number),
+                "transient": str(is_transient).lower(),
                 "error": body[:2000],
             }
 
-            state.request_failures.append(
-                failure
-            )
+            state.request_failures.append(failure)
 
             raise RuntimeError(
                 f"{label} request failed: "
@@ -704,20 +522,16 @@ def with_limit(
 
     query["limit"] = str(limit)
 
-    return urlunsplit(
-        (
-            parts.scheme,
-            parts.netloc,
-            parts.path,
-            urlencode(query),
-            parts.fragment,
-        )
-    )
+    return urlunsplit((
+        parts.scheme,
+        parts.netloc,
+        parts.path,
+        urlencode(query),
+        parts.fragment,
+    ))
 
 
-def extract_team_id(
-    ref_url: ScalarValue,
-) -> str:
+def extract_team_id(ref_url: ScalarValue) -> str:
     match = TEAM_ID_PATTERN.search(
         str(ref_url or "")
     )
@@ -725,9 +539,7 @@ def extract_team_id(
     return match.group(1) if match else ""
 
 
-def extract_group_id(
-    ref_url: ScalarValue,
-) -> str:
+def extract_group_id(ref_url: ScalarValue) -> str:
     match = GROUP_ID_PATTERN.search(
         str(ref_url or "")
     )
@@ -735,9 +547,7 @@ def extract_group_id(
     return match.group(1) if match else ""
 
 
-def is_conference_group(
-    group: dict,
-) -> bool:
+def is_conference_group(group: dict) -> bool:
     value = group.get("isConference")
 
     return (
@@ -755,7 +565,6 @@ def group_identity(
         or extract_group_id(ref_url)
         or normalize_ref_url(ref_url)
     )
-
 
 
 def _require_team_master_path() -> None:
@@ -808,15 +617,11 @@ def _validate_team_master_name(
             "team_master.csv contains "
             "conflicting canonical_team values "
             f"for team_id={team_id}: "
-            f"{existing_name!r} vs "
-            f"{canonical_team!r}"
+            f"{existing_name!r} vs {canonical_team!r}"
         )
 
 
-def read_team_master() -> dict[
-    str,
-    dict[str, str],
-]:
+def read_team_master() -> dict[str, dict[str, str]]:
     _require_team_master_path()
 
     with TEAM_MASTER_PATH.open(
@@ -844,17 +649,11 @@ def read_team_master() -> dict[
                 f"required columns: {missing}"
             )
 
-        teams: dict[
-            str,
-            dict[str, str],
-        ] = {}
+        teams: dict[str, dict[str, str]] = {}
 
         for index, row in enumerate(reader):
             team_id = str(
-                row.get(
-                    "team_id",
-                    "",
-                )
+                row.get("team_id", "")
             ).strip()
 
             if not team_id:
@@ -873,17 +672,11 @@ def read_team_master() -> dict[
                 )
 
             team_abbr = str(
-                row.get(
-                    "team_abbr",
-                    "",
-                )
+                row.get("team_abbr", "")
             ).strip()
 
             canonical_team = str(
-                row.get(
-                    "canonical_team",
-                    "",
-                )
+                row.get("canonical_team", "")
             ).strip()
 
             existing = teams.get(team_id)
@@ -897,10 +690,7 @@ def read_team_master() -> dict[
                 continue
 
             existing_abbr = str(
-                existing.get(
-                    "team_abbr",
-                    "",
-                )
+                existing.get("team_abbr", "")
             ).strip()
 
             _validate_team_master_abbreviation(
@@ -913,10 +703,7 @@ def read_team_master() -> dict[
                 existing["team_abbr"] = team_abbr
 
             existing_name = str(
-                existing.get(
-                    "canonical_team",
-                    "",
-                )
+                existing.get("canonical_team", "")
             ).strip()
 
             _validate_team_master_name(
@@ -926,9 +713,7 @@ def read_team_master() -> dict[
             )
 
             if canonical_team and not existing_name:
-                existing[
-                    "canonical_team"
-                ] = canonical_team
+                existing["canonical_team"] = canonical_team
 
     _require_team_master_rows(teams)
 
@@ -950,9 +735,7 @@ def resolve_group(
     cache_key = group_id or ref_url
 
     if cache_key not in state.group_cache:
-        state.group_cache[
-            cache_key
-        ] = fetch_json(
+        state.group_cache[cache_key] = fetch_json(
             ref_url,
             label=f"group {cache_key}",
             state=state,
@@ -976,9 +759,7 @@ def resolve_team(
     cache_key = team_id or ref_url
 
     if cache_key not in state.team_cache:
-        state.team_cache[
-            cache_key
-        ] = fetch_json(
+        state.team_cache[cache_key] = fetch_json(
             ref_url,
             label=f"team {cache_key}",
             state=state,
@@ -997,10 +778,7 @@ def collection_items(
         return []
 
     ref_url = normalize_ref_url(
-        ref_obj.get(
-            "$ref",
-            "",
-        )
+        ref_obj.get("$ref", "")
     )
 
     if not ref_url:
@@ -1012,10 +790,7 @@ def collection_items(
         state=state,
     )
 
-    items = payload.get(
-        "items",
-        [],
-    )
+    items = payload.get("items", [])
 
     if not isinstance(items, list):
         raise RuntimeError(
@@ -1039,28 +814,18 @@ def collection_items(
 def get_child_groups(
     group: dict,
     state: RuntimeState,
-) -> list[
-    tuple[str, dict]
-]:
+) -> list[tuple[str, dict]]:
     group_id = group_identity(group)
 
-    children: list[
-        tuple[str, dict]
-    ] = []
+    children: list[tuple[str, dict]] = []
 
     for item in collection_items(
-        group.get(
-            "children",
-            {},
-        ),
+        group.get("children", {}),
         label=f"group {group_id} children",
         state=state,
     ):
         child_ref = normalize_ref_url(
-            item.get(
-                "$ref",
-                "",
-            )
+            item.get("$ref", "")
         )
 
         if not child_ref:
@@ -1070,13 +835,13 @@ def get_child_groups(
                 f"for group={group_id}"
             )
 
-        child = resolve_group(child_ref, state)
+        child = resolve_group(
+            child_ref,
+            state,
+        )
 
         children.append(
-            (
-                child_ref,
-                child,
-            )
+            (child_ref, child)
         )
 
     return children
@@ -1085,48 +850,24 @@ def get_child_groups(
 def get_group_team_refs(
     group: dict,
     state: RuntimeState,
-) -> list[
-    tuple[
-        str,
-        str,
-        dict,
-    ]
-]:
+) -> list[tuple[str, str, dict]]:
     group_id = group_identity(group)
 
-    teams: list[
-        tuple[
-            str,
-            str,
-            dict,
-        ]
-    ] = []
-
+    teams: list[tuple[str, str, dict]] = []
     seen: set[str] = set()
 
     for item in collection_items(
-        group.get(
-            "teams",
-            {},
-        ),
+        group.get("teams", {}),
         label=f"group {group_id} teams",
         state=state,
     ):
         team_ref = normalize_ref_url(
-            item.get(
-                "$ref",
-                "",
-            )
+            item.get("$ref", "")
         )
 
         team_id = (
             extract_team_id(team_ref)
-            or str(
-                item.get(
-                    "id",
-                    "",
-                )
-            ).strip()
+            or str(item.get("id", "")).strip()
         )
 
         if not team_id:
@@ -1141,13 +882,11 @@ def get_group_team_refs(
 
         seen.add(team_id)
 
-        teams.append(
-            (
-                team_id,
-                team_ref,
-                item,
-            )
-        )
+        teams.append((
+            team_id,
+            team_ref,
+            item,
+        ))
 
     return teams
 
@@ -1159,10 +898,7 @@ def resolve_team_abbreviation(
     state: RuntimeState,
 ) -> str:
     inline_abbr = str(
-        inline_item.get(
-            "abbreviation",
-            "",
-        )
+        inline_item.get("abbreviation", "")
     ).strip()
 
     if inline_abbr:
@@ -1175,13 +911,13 @@ def resolve_team_abbreviation(
             "no ESPN team reference"
         )
 
-    payload = resolve_team(team_ref, state)
+    payload = resolve_team(
+        team_ref,
+        state,
+    )
 
     abbreviation = str(
-        payload.get(
-            "abbreviation",
-            "",
-        )
+        payload.get("abbreviation", "")
     ).strip()
 
     if not abbreviation:
@@ -1192,10 +928,7 @@ def resolve_team_abbreviation(
         )
 
     payload_id = str(
-        payload.get(
-            "id",
-            "",
-        )
+        payload.get("id", "")
     ).strip()
 
     if payload_id and payload_id != team_id:
@@ -1209,22 +942,14 @@ def resolve_team_abbreviation(
     return abbreviation
 
 
-def parent_ref(
-    group: dict,
-) -> str:
-    parent = group.get(
-        "parent",
-        {},
-    )
+def parent_ref(group: dict) -> str:
+    parent = group.get("parent", {})
 
     if not isinstance(parent, dict):
         return ""
 
     return normalize_ref_url(
-        parent.get(
-            "$ref",
-            "",
-        )
+        parent.get("$ref", "")
     )
 
 
@@ -1233,14 +958,9 @@ def nearest_conference(
     ref_url: str = "",
     *,
     state: RuntimeState,
-) -> tuple[
-    str,
-    dict | None,
-]:
+) -> tuple[str, dict | None]:
     current = group
-    current_ref = normalize_ref_url(
-        ref_url
-    )
+    current_ref = normalize_ref_url(ref_url)
 
     seen: set[str] = set()
 
@@ -1265,10 +985,7 @@ def nearest_conference(
         seen.add(identity)
 
         if is_conference_group(current):
-            return (
-                current_ref,
-                current,
-            )
+            return current_ref, current
 
         next_ref = parent_ref(current)
 
@@ -1282,10 +999,7 @@ def nearest_conference(
 
         current_ref = next_ref
 
-    return (
-        "",
-        None,
-    )
+    return "", None
 
 
 def hierarchy_labels(
@@ -1293,17 +1007,8 @@ def hierarchy_labels(
     ref_url: str = "",
     *,
     state: RuntimeState,
-) -> tuple[
-    str,
-    str,
-    str,
-    str,
-    bool,
-]:
-    (
-        conf_ref,
-        conference,
-    ) = nearest_conference(
+) -> tuple[str, str, str, str, bool]:
+    conf_ref, conference = nearest_conference(
         group,
         ref_url,
         state=state,
@@ -1311,17 +1016,11 @@ def hierarchy_labels(
 
     if conference:
         conf_name = str(
-            conference.get(
-                "name",
-                "",
-            )
+            conference.get("name", "")
         ).strip()
 
         conf_abbr = str(
-            conference.get(
-                "abbreviation",
-                "",
-            )
+            conference.get("abbreviation", "")
         ).strip()
 
         if not conf_name:
@@ -1336,11 +1035,9 @@ def hierarchy_labels(
             ref_url,
         )
 
-        conference_id = (
-            group_identity(
-                conference,
-                conf_ref,
-            )
+        conference_id = group_identity(
+            conference,
+            conf_ref,
         )
 
         if current_id == conference_id:
@@ -1355,50 +1052,25 @@ def hierarchy_labels(
         return (
             conf_name,
             conf_abbr,
-            str(
-                group.get(
-                    "name",
-                    "",
-                )
-            ).strip(),
-            str(
-                group.get(
-                    "abbreviation",
-                    "",
-                )
-            ).strip(),
+            str(group.get("name", "")).strip(),
+            str(group.get("abbreviation", "")).strip(),
             True,
         )
 
-    return (
-        "",
-        "",
-        "",
-        "",
-        False,
-    )
+    return "", "", "", "", False
 
 
 def standings_payloads(
     group: dict,
     state: RuntimeState,
 ) -> list[dict]:
-    standings = group.get(
-        "standings",
-        {},
-    )
+    standings = group.get("standings", {})
 
-    if not isinstance(
-        standings,
-        dict,
-    ):
+    if not isinstance(standings, dict):
         return []
 
     standings_ref = normalize_ref_url(
-        standings.get(
-            "$ref",
-            "",
-        )
+        standings.get("$ref", "")
     )
 
     if not standings_ref:
@@ -1414,25 +1086,14 @@ def standings_payloads(
 
     payloads: list[dict] = []
 
-    if isinstance(
-        root.get(
-            "standings"
-        ),
-        list,
-    ):
+    if isinstance(root.get("standings"), list):
         payloads.append(root)
 
-    items = root.get(
-        "items",
-        [],
-    )
+    items = root.get("items", [])
 
     if (
         items is not None
-        and not isinstance(
-            items,
-            list,
-        )
+        and not isinstance(items, list)
     ):
         raise RuntimeError(
             "Standings collection items "
@@ -1440,9 +1101,7 @@ def standings_payloads(
             f"group={group_id}"
         )
 
-    for index, item in enumerate(
-        items or []
-    ):
+    for index, item in enumerate(items or []):
         if not isinstance(item, dict):
             raise RuntimeError(
                 "Standings collection contains "
@@ -1451,20 +1110,12 @@ def standings_payloads(
                 f"group={group_id}"
             )
 
-        if isinstance(
-            item.get(
-                "standings"
-            ),
-            list,
-        ):
+        if isinstance(item.get("standings"), list):
             payloads.append(item)
             continue
 
         type_ref = normalize_ref_url(
-            item.get(
-                "$ref",
-                "",
-            )
+            item.get("$ref", "")
         )
 
         if not type_ref:
@@ -1472,10 +1123,7 @@ def standings_payloads(
 
         payload = fetch_cached(
             type_ref,
-            label=(
-                "standings type "
-                f"{group_id}:{index}"
-            ),
+            label=f"standings type {group_id}:{index}",
             state=state,
         )
 
@@ -1486,37 +1134,19 @@ def standings_payloads(
 
 def record_scope(
     record: dict,
-) -> tuple[
-    str,
-    str,
-    str,
-]:
+) -> tuple[str, str, str]:
     record_name = str(
-        record.get(
-            "name",
-            "",
-        )
-        or record.get(
-            "displayName",
-            "",
-        )
+        record.get("name", "")
+        or record.get("displayName", "")
         or ""
     ).strip()
 
     record_type = str(
-        record.get(
-            "type",
-            "",
-        )
-        or ""
+        record.get("type", "") or ""
     ).strip()
 
     record_abbreviation = str(
-        record.get(
-            "abbreviation",
-            "",
-        )
-        or ""
+        record.get("abbreviation", "") or ""
     ).strip()
 
     if not (
@@ -1551,61 +1181,38 @@ def _append_standings_rows(
     season_type: int,
 ) -> None:
     for team_standing in team_standings:
-        if not isinstance(
-            team_standing,
-            dict,
-        ):
+        if not isinstance(team_standing, dict):
             raise RuntimeError(
                 "ESPN standings contains "
                 "non-object team entry "
                 f"for type={type_name}"
             )
 
-        team_obj = (
-            team_standing.get(
-                "team",
-                {},
-            )
-        )
+        team_obj = team_standing.get("team", {})
 
-        if not isinstance(
-            team_obj,
-            dict,
-        ):
+        if not isinstance(team_obj, dict):
             raise RuntimeError(
                 "ESPN standings team "
                 "reference is not an object"
             )
 
         team_ref = normalize_ref_url(
-            team_obj.get(
-                "$ref",
-                "",
-            )
+            team_obj.get("$ref", "")
         )
 
         team_id = (
             extract_team_id(team_ref)
-            or str(
-                team_obj.get(
-                    "id",
-                    "",
-                )
-            ).strip()
+            or str(team_obj.get("id", "")).strip()
         )
 
         if (
             not team_id
-            or team_id
-            not in accepted_team_ids
+            or team_id not in accepted_team_ids
         ):
             continue
 
         team_abbr = str(
-            team_abbr_lookup.get(
-                team_id,
-                "",
-            )
+            team_abbr_lookup.get(team_id, "")
         ).strip()
 
         if not team_abbr:
@@ -1615,15 +1222,9 @@ def _append_standings_rows(
                 f"team_id={team_id}"
             )
 
-        records = team_standing.get(
-            "records",
-            [],
-        )
+        records = team_standing.get("records", [])
 
-        if not isinstance(
-            records,
-            list,
-        ):
+        if not isinstance(records, list):
             raise RuntimeError(
                 "ESPN standings records "
                 "field is not a list for "
@@ -1631,10 +1232,7 @@ def _append_standings_rows(
             )
 
         for record in records:
-            if not isinstance(
-                record,
-                dict,
-            ):
+            if not isinstance(record, dict):
                 raise RuntimeError(
                     "ESPN standings records "
                     "contains non-object for "
@@ -1647,15 +1245,9 @@ def _append_standings_rows(
                 record_abbreviation,
             ) = record_scope(record)
 
-            stats = record.get(
-                "stats",
-                [],
-            )
+            stats = record.get("stats", [])
 
-            if not isinstance(
-                stats,
-                list,
-            ):
+            if not isinstance(stats, list):
                 raise RuntimeError(
                     "ESPN standings stats "
                     "field is not a list for "
@@ -1663,10 +1255,7 @@ def _append_standings_rows(
                 )
 
             for stat in stats:
-                if not isinstance(
-                    stat,
-                    dict,
-                ):
+                if not isinstance(stat, dict):
                     raise RuntimeError(
                         "ESPN standings stats "
                         "contains non-object "
@@ -1674,10 +1263,7 @@ def _append_standings_rows(
                     )
 
                 stat_name = str(
-                    stat.get(
-                        "name",
-                        "",
-                    )
+                    stat.get("name", "")
                 ).strip()
 
                 if not stat_name:
@@ -1687,40 +1273,28 @@ def _append_standings_rows(
                         f"team_id={team_id}"
                     )
 
-                rows.append(
-                    {
-                        "team_id": team_id,
-                        "team_abbr": team_abbr,
-                        "conference": conf_name,
-                        "conference_abbr": conf_abbr,
-                        "division": div_name,
-                        "division_abbr": div_abbr,
-                        "standings_type": type_name,
-                        "record_name": record_name,
-                        "record_type": record_type,
-                        "record_abbreviation": (
-                            record_abbreviation
-                        ),
-                        "stat_name": stat_name,
-                        "stat_value": stat.get(
-                            "value",
-                            "",
-                        ),
-                        "season": season,
-                        "season_type": (
-                            season_type
-                        ),
-                    }
-                )
+                rows.append({
+                    "team_id": team_id,
+                    "team_abbr": team_abbr,
+                    "conference": conf_name,
+                    "conference_abbr": conf_abbr,
+                    "division": div_name,
+                    "division_abbr": div_abbr,
+                    "standings_type": type_name,
+                    "record_name": record_name,
+                    "record_type": record_type,
+                    "record_abbreviation": record_abbreviation,
+                    "stat_name": stat_name,
+                    "stat_value": stat.get("value", ""),
+                    "season": season,
+                    "season_type": season_type,
+                })
 
 
 def get_standings_rows(
     group: dict,
     ref_url: str,
-    team_abbr_lookup: dict[
-        str,
-        str,
-    ],
+    team_abbr_lookup: dict[str, str],
     accepted_team_ids: set[str],
     season: int,
     season_type: int,
@@ -1741,9 +1315,7 @@ def get_standings_rows(
     if not has_conference:
         return []
 
-    rows: list[
-        dict[str, ScalarValue]
-    ] = []
+    rows: list[dict[str, ScalarValue]] = []
 
     for standings_payload in standings_payloads(
         group,
@@ -1751,9 +1323,7 @@ def get_standings_rows(
     ):
         type_name = str(
             standings_payload.get("name")
-            or standings_payload.get(
-                "displayName"
-            )
+            or standings_payload.get("displayName")
             or standings_payload.get("type")
             or ""
         ).strip()
@@ -1765,17 +1335,12 @@ def get_standings_rows(
                 f"conference={conf_name}"
             )
 
-        team_standings = (
-            standings_payload.get(
-                "standings",
-                [],
-            )
+        team_standings = standings_payload.get(
+            "standings",
+            [],
         )
 
-        if not isinstance(
-            team_standings,
-            list,
-        ):
+        if not isinstance(team_standings, list):
             raise RuntimeError(
                 "ESPN standings payload "
                 "standings field is not "
@@ -1802,13 +1367,8 @@ def get_standings_rows(
 def discover_groups(
     top_groups: dict,
     state: RuntimeState,
-) -> list[
-    tuple[str, dict]
-]:
-    items = top_groups.get(
-        "items",
-        [],
-    )
+) -> list[tuple[str, dict]]:
+    items = top_groups.get("items", [])
 
     if not isinstance(items, list):
         raise RuntimeError(
@@ -1816,17 +1376,10 @@ def discover_groups(
             "items field is not a list"
         )
 
-    discovered: dict[
-        str,
-        tuple[str, dict],
-    ] = {}
+    discovered: dict[str, tuple[str, dict]] = {}
 
-    def visit(
-        ref_url: str,
-    ) -> None:
-        ref_url = normalize_ref_url(
-            ref_url
-        )
+    def visit(ref_url: str) -> None:
+        ref_url = normalize_ref_url(ref_url)
 
         group = resolve_group(
             ref_url,
@@ -1847,29 +1400,21 @@ def discover_groups(
         if identity in discovered:
             return
 
-        discovered[
-            identity
-        ] = (
+        discovered[identity] = (
             ref_url,
             group,
         )
 
-        upstream_ref = parent_ref(
-            group
-        )
+        upstream_ref = parent_ref(group)
 
         if upstream_ref:
-            visit(
-                upstream_ref
-            )
+            visit(upstream_ref)
 
-        for (
-            child_ref,
-            _child,
-        ) in get_child_groups(group, state):
-            visit(
-                child_ref
-            )
+        for child_ref, _child in get_child_groups(
+            group,
+            state,
+        ):
+            visit(child_ref)
 
     for index, item in enumerate(items):
         if not isinstance(item, dict):
@@ -1880,10 +1425,7 @@ def discover_groups(
             )
 
         top_ref_url = normalize_ref_url(
-            item.get(
-                "$ref",
-                "",
-            )
+            item.get("$ref", "")
         )
 
         if not top_ref_url:
@@ -1900,39 +1442,17 @@ def discover_groups(
             "ESPN returned no discoverable CFB groups"
         )
 
-    return list(
-        discovered.values()
-    )
+    return list(discovered.values())
 
 
 def membership_signature(
     row: dict[str, ScalarValue],
 ) -> tuple[str, ...]:
     return (
-        str(
-            row.get(
-                "conference",
-                "",
-            )
-        ),
-        str(
-            row.get(
-                "conference_abbr",
-                "",
-            )
-        ),
-        str(
-            row.get(
-                "division",
-                "",
-            )
-        ),
-        str(
-            row.get(
-                "division_abbr",
-                "",
-            )
-        ),
+        str(row.get("conference", "")),
+        str(row.get("conference_abbr", "")),
+        str(row.get("division", "")),
+        str(row.get("division_abbr", "")),
     )
 
 
@@ -1955,35 +1475,23 @@ def _apply_group_memberships(
     state: RuntimeState,
     abbreviations_resolved: int,
 ) -> int:
-    for (
-        team_id,
-        team_ref,
-        inline_item,
-    ) in team_refs:
+    for team_id, team_ref, inline_item in team_refs:
         if team_id not in accepted_ids:
             continue
 
         current_abbr = str(
-            team_abbr_lookup.get(
-                team_id,
-                "",
-            )
+            team_abbr_lookup.get(team_id, "")
         ).strip()
 
         if not current_abbr:
-            current_abbr = (
-                resolve_team_abbreviation(
-                    team_id,
-                    team_ref,
-                    inline_item,
-                    state,
-                )
+            current_abbr = resolve_team_abbreviation(
+                team_id,
+                team_ref,
+                inline_item,
+                state,
             )
 
-            team_abbr_lookup[
-                team_id
-            ] = current_abbr
-
+            team_abbr_lookup[team_id] = current_abbr
             abbreviations_resolved += 1
 
         row = {
@@ -1997,41 +1505,24 @@ def _apply_group_memberships(
             "season_type": season_type,
         }
 
-        existing = memberships.get(
-            team_id
-        )
+        existing = memberships.get(team_id)
 
         if existing is None:
-            memberships[
-                team_id
-            ] = (
+            memberships[team_id] = (
                 membership_priority,
                 row,
             )
             continue
 
-        (
-            existing_priority,
-            existing_row,
-        ) = existing
+        existing_priority, existing_row = existing
 
-        if (
-            existing_priority
-            > membership_priority
-        ):
+        if existing_priority > membership_priority:
             continue
 
-        if (
-            existing_priority
-            == membership_priority
-        ):
+        if existing_priority == membership_priority:
             if (
-                membership_signature(
-                    existing_row
-                )
-                != membership_signature(
-                    row
-                )
+                membership_signature(existing_row)
+                != membership_signature(row)
             ):
                 raise RuntimeError(
                     "Conflicting equal-priority "
@@ -2044,70 +1535,44 @@ def _apply_group_memberships(
 
             continue
 
-        memberships[
-            team_id
-        ] = (
+        memberships[team_id] = (
             membership_priority,
             row,
         )
-
 
     return abbreviations_resolved
 
 
 def build_memberships(
-    groups: list[
-        tuple[str, dict]
-    ],
-    team_index: dict[
-        str,
-        dict[str, str],
-    ],
+    groups: list[tuple[str, dict]],
+    team_index: dict[str, dict[str, str]],
     season: int,
     season_type: int,
     state: RuntimeState,
 ) -> tuple[
-    dict[
-        str,
-        tuple[
-            int,
-            dict[str, ScalarValue],
-        ],
-    ],
+    dict[str, tuple[int, dict[str, ScalarValue]]],
     dict[str, str],
     int,
 ]:
-    accepted_ids = set(
-        team_index
-    )
+    accepted_ids = set(team_index)
 
     team_abbr_lookup = {
         team_id: str(
-            info.get(
-                "team_abbr",
-                "",
-            )
+            info.get("team_abbr", "")
         ).strip()
-        for team_id, info
-        in team_index.items()
+        for team_id, info in team_index.items()
     }
 
     memberships: dict[
         str,
-        tuple[
-            int,
-            dict[str, ScalarValue],
-        ],
+        tuple[int, dict[str, ScalarValue]],
     ] = {}
 
     abbreviations_resolved = 0
 
     for ref_url, group in groups:
         group_name = str(
-            group.get(
-                "name",
-                "",
-            )
+            group.get("name", "")
         ).strip()
 
         child_groups = get_child_groups(
@@ -2157,10 +1622,7 @@ def build_memberships(
             conf_name = group_name
 
             conf_abbr = str(
-                group.get(
-                    "abbreviation",
-                    "",
-                )
+                group.get("abbreviation", "")
             ).strip()
 
             div_name = ""
@@ -2174,10 +1636,9 @@ def build_memberships(
 
         if has_conference:
             membership_priority = (
-                3
-                if div_name
-                else 2
+                3 if div_name else 2
             )
+
         else:
             membership_priority = 1
 
@@ -2195,9 +1656,7 @@ def build_memberships(
                 season_type=season_type,
                 membership_priority=membership_priority,
                 state=state,
-                abbreviations_resolved=(
-                    abbreviations_resolved
-                ),
+                abbreviations_resolved=abbreviations_resolved,
             )
         )
 
@@ -2212,89 +1671,24 @@ def standings_key(
     row: dict[str, ScalarValue],
 ) -> tuple[str, ...]:
     return (
-        str(
-            row.get(
-                "team_id",
-                "",
-            )
-        ),
-        str(
-            row.get(
-                "conference",
-                "",
-            )
-        ),
-        str(
-            row.get(
-                "conference_abbr",
-                "",
-            )
-        ),
-        str(
-            row.get(
-                "division",
-                "",
-            )
-        ),
-        str(
-            row.get(
-                "division_abbr",
-                "",
-            )
-        ),
-        str(
-            row.get(
-                "standings_type",
-                "",
-            )
-        ),
-        str(
-            row.get(
-                "record_name",
-                "",
-            )
-        ),
-        str(
-            row.get(
-                "record_type",
-                "",
-            )
-        ),
-        str(
-            row.get(
-                "record_abbreviation",
-                "",
-            )
-        ),
-        str(
-            row.get(
-                "stat_name",
-                "",
-            )
-        ),
-        str(
-            row.get(
-                "season",
-                "",
-            )
-        ),
-        str(
-            row.get(
-                "season_type",
-                "",
-            )
-        ),
+        str(row.get("team_id", "")),
+        str(row.get("conference", "")),
+        str(row.get("conference_abbr", "")),
+        str(row.get("division", "")),
+        str(row.get("division_abbr", "")),
+        str(row.get("standings_type", "")),
+        str(row.get("record_name", "")),
+        str(row.get("record_type", "")),
+        str(row.get("record_abbreviation", "")),
+        str(row.get("stat_name", "")),
+        str(row.get("season", "")),
+        str(row.get("season_type", "")),
     )
 
 
 def build_standings(
-    groups: list[
-        tuple[str, dict]
-    ],
-    team_abbr_lookup: dict[
-        str,
-        str,
-    ],
+    groups: list[tuple[str, dict]],
+    team_abbr_lookup: dict[str, str],
     accepted_team_ids: set[str],
     season: int,
     season_type: int,
@@ -2311,22 +1705,13 @@ def build_standings(
     exact_duplicates = 0
 
     for ref_url, group in groups:
-        standings_obj = group.get(
-            "standings",
-            {},
-        )
+        standings_obj = group.get("standings", {})
 
         standings_ref = (
             normalize_ref_url(
-                standings_obj.get(
-                    "$ref",
-                    "",
-                )
+                standings_obj.get("$ref", "")
             )
-            if isinstance(
-                standings_obj,
-                dict,
-            )
+            if isinstance(standings_obj, dict)
             else ""
         )
 
@@ -2342,30 +1727,20 @@ def build_standings(
             season_type,
             state,
         ):
-            key = standings_key(
-                row
-            )
+            key = standings_key(row)
 
-            existing = keyed.get(
-                key
-            )
+            existing = keyed.get(key)
 
             if existing is None:
                 keyed[key] = row
                 continue
 
             existing_value = str(
-                existing.get(
-                    "stat_value",
-                    "",
-                )
+                existing.get("stat_value", "")
             )
 
             new_value = str(
-                row.get(
-                    "stat_value",
-                    "",
-                )
+                row.get("stat_value", "")
             )
 
             if existing_value != new_value:
@@ -2379,71 +1754,26 @@ def build_standings(
 
             exact_duplicates += 1
 
-    rows = list(
-        keyed.values()
-    )
+    rows = list(keyed.values())
 
     rows.sort(
         key=lambda sort_row: (
-            str(
-                sort_row.get(
-                    "conference",
-                    "",
-                )
-            ),
-            str(
-                sort_row.get(
-                    "division",
-                    "",
-                )
-            ),
-            str(
-                sort_row.get(
-                    "team_abbr",
-                    "",
-                )
-            ),
-            str(
-                sort_row.get(
-                    "standings_type",
-                    "",
-                )
-            ),
-            str(
-                sort_row.get(
-                    "record_type",
-                    "",
-                )
-            ),
-            str(
-                sort_row.get(
-                    "record_name",
-                    "",
-                )
-            ),
-            str(
-                sort_row.get(
-                    "stat_name",
-                    "",
-                )
-            ),
+            str(sort_row.get("conference", "")),
+            str(sort_row.get("division", "")),
+            str(sort_row.get("team_abbr", "")),
+            str(sort_row.get("standings_type", "")),
+            str(sort_row.get("record_type", "")),
+            str(sort_row.get("record_name", "")),
+            str(sort_row.get("stat_name", "")),
         )
     )
 
-    return (
-        rows,
-        exact_duplicates,
-    )
+    return rows, exact_duplicates
 
 
 def validate_master_rows(
-    rows: list[
-        dict[str, ScalarValue]
-    ],
-    team_index: dict[
-        str,
-        dict[str, str],
-    ],
+    rows: list[dict[str, ScalarValue]],
+    team_index: dict[str, dict[str, str]],
     season: int,
     season_type: int,
 ) -> None:
@@ -2452,18 +1782,12 @@ def validate_master_rows(
             "League master output is empty"
         )
 
-    accepted_ids = set(
-        team_index
-    )
-
+    accepted_ids = set(team_index)
     observed_ids: set[str] = set()
 
     for index, row in enumerate(rows):
         team_id = str(
-            row.get(
-                "team_id",
-                "",
-            )
+            row.get("team_id", "")
         ).strip()
 
         if not team_id:
@@ -2479,9 +1803,7 @@ def validate_master_rows(
                 f"{team_id}"
             )
 
-        observed_ids.add(
-            team_id
-        )
+        observed_ids.add(team_id)
 
         if team_id not in accepted_ids:
             raise ValueError(
@@ -2491,10 +1813,7 @@ def validate_master_rows(
             )
 
         if not str(
-            row.get(
-                "team_abbr",
-                "",
-            )
+            row.get("team_abbr", "")
         ).strip():
             raise ValueError(
                 "League master contains "
@@ -2503,10 +1822,7 @@ def validate_master_rows(
             )
 
         if not str(
-            row.get(
-                "conference",
-                "",
-            )
+            row.get("conference", "")
         ).strip():
             raise ValueError(
                 "League master contains "
@@ -2515,10 +1831,7 @@ def validate_master_rows(
             )
 
         if str(
-            row.get(
-                "season",
-                "",
-            )
+            row.get("season", "")
         ) != str(season):
             raise ValueError(
                 "League master season mismatch "
@@ -2526,10 +1839,7 @@ def validate_master_rows(
             )
 
         if str(
-            row.get(
-                "season_type",
-                "",
-            )
+            row.get("season_type", "")
         ) != str(season_type):
             raise ValueError(
                 "League master season_type "
@@ -2539,13 +1849,11 @@ def validate_master_rows(
 
     if observed_ids != accepted_ids:
         missing = sorted(
-            accepted_ids
-            - observed_ids
+            accepted_ids - observed_ids
         )
 
         extra = sorted(
-            observed_ids
-            - accepted_ids
+            observed_ids - accepted_ids
         )
 
         raise ValueError(
@@ -2555,7 +1863,6 @@ def validate_master_rows(
             f"missing={missing[:30]}, "
             f"extra={extra[:30]}"
         )
-
 
 
 def _require_standings_rows(
@@ -2568,36 +1875,23 @@ def _require_standings_rows(
 
 
 def validate_standings_rows(
-    rows: list[
-        dict[str, ScalarValue]
-    ],
-    master_rows: list[
-        dict[str, ScalarValue]
-    ],
+    rows: list[dict[str, ScalarValue]],
+    master_rows: list[dict[str, ScalarValue]],
     season: int,
     season_type: int,
 ) -> None:
     _require_standings_rows(rows)
 
     master_by_id = {
-        str(
-            row[
-                "team_id"
-            ]
-        ): row
+        str(row["team_id"]): row
         for row in master_rows
     }
 
-    seen: set[
-        tuple[str, ...]
-    ] = set()
+    seen: set[tuple[str, ...]] = set()
 
     for index, row in enumerate(rows):
         team_id = str(
-            row.get(
-                "team_id",
-                "",
-            )
+            row.get("team_id", "")
         ).strip()
 
         if (
@@ -2610,20 +1904,12 @@ def validate_standings_rows(
                 f"team_id={team_id!r}"
             )
 
-        master = master_by_id[
-            team_id
-        ]
+        master = master_by_id[team_id]
 
         if str(
-            row.get(
-                "team_abbr",
-                "",
-            )
+            row.get("team_abbr", "")
         ).strip() != str(
-            master.get(
-                "team_abbr",
-                "",
-            )
+            master.get("team_abbr", "")
         ).strip():
             raise ValueError(
                 "League standings "
@@ -2632,15 +1918,9 @@ def validate_standings_rows(
             )
 
         if str(
-            row.get(
-                "conference",
-                "",
-            )
+            row.get("conference", "")
         ).strip() != str(
-            master.get(
-                "conference",
-                "",
-            )
+            master.get("conference", "")
         ).strip():
             raise ValueError(
                 "League standings "
@@ -2649,10 +1929,7 @@ def validate_standings_rows(
             )
 
         if not str(
-            row.get(
-                "standings_type",
-                "",
-            )
+            row.get("standings_type", "")
         ).strip():
             raise ValueError(
                 "League standings row "
@@ -2661,24 +1938,9 @@ def validate_standings_rows(
             )
 
         if not (
-            str(
-                row.get(
-                    "record_name",
-                    "",
-                )
-            ).strip()
-            or str(
-                row.get(
-                    "record_type",
-                    "",
-                )
-            ).strip()
-            or str(
-                row.get(
-                    "record_abbreviation",
-                    "",
-                )
-            ).strip()
+            str(row.get("record_name", "")).strip()
+            or str(row.get("record_type", "")).strip()
+            or str(row.get("record_abbreviation", "")).strip()
         ):
             raise ValueError(
                 "League standings row "
@@ -2686,10 +1948,7 @@ def validate_standings_rows(
             )
 
         if not str(
-            row.get(
-                "stat_name",
-                "",
-            )
+            row.get("stat_name", "")
         ).strip():
             raise ValueError(
                 "League standings row "
@@ -2697,10 +1956,7 @@ def validate_standings_rows(
             )
 
         if str(
-            row.get(
-                "season",
-                "",
-            )
+            row.get("season", "")
         ) != str(season):
             raise ValueError(
                 "League standings season "
@@ -2709,10 +1965,7 @@ def validate_standings_rows(
             )
 
         if str(
-            row.get(
-                "season_type",
-                "",
-            )
+            row.get("season_type", "")
         ) != str(season_type):
             raise ValueError(
                 "League standings season_type "
@@ -2720,9 +1973,7 @@ def validate_standings_rows(
                 f"team_id={team_id}"
             )
 
-        key = standings_key(
-            row
-        )
+        key = standings_key(row)
 
         if key in seen:
             raise ValueError(
@@ -2736,9 +1987,7 @@ def validate_standings_rows(
 
 def write_csv_file(
     path: Path,
-    rows: list[
-        dict[str, ScalarValue]
-    ],
+    rows: list[dict[str, ScalarValue]],
     columns: list[str],
 ) -> None:
     write_csv_rows_durable(
@@ -2748,23 +1997,19 @@ def write_csv_file(
         project_columns=True,
     )
 
-def temporary_path(
-    final_path: Path,
-) -> Path:
+
+def temporary_path(final_path: Path) -> Path:
     return final_path.with_name(
         f".{final_path.name}."
         f"{uuid.uuid4().hex}.tmp"
     )
 
 
-def backup_path(
-    final_path: Path,
-) -> Path:
+def backup_path(final_path: Path) -> Path:
     return final_path.with_name(
         f".{final_path.name}."
         f"{uuid.uuid4().hex}.bak"
     )
-
 
 
 def _restore_bundle_output(
@@ -2779,6 +2024,7 @@ def _restore_bundle_output(
                 backup,
                 final_path,
             )
+
         except OSError:
             pass
 
@@ -2787,17 +2033,14 @@ def _restore_bundle_output(
             final_path.unlink(
                 missing_ok=True
             )
+
         except OSError:
             pass
 
 
 def publish_bundle(
-    master_rows: list[
-        dict[str, ScalarValue]
-    ],
-    standings_rows: list[
-        dict[str, ScalarValue]
-    ],
+    master_rows: list[dict[str, ScalarValue]],
+    standings_rows: list[dict[str, ScalarValue]],
 ) -> None:
     LEAGUE_MASTER_PATH.parent.mkdir(
         parents=True,
@@ -2825,13 +2068,8 @@ def publish_bundle(
         LEAGUE_STANDINGS_PATH
     )
 
-    master_existed = (
-        LEAGUE_MASTER_PATH.exists()
-    )
-
-    standings_existed = (
-        LEAGUE_STANDINGS_PATH.exists()
-    )
+    master_existed = LEAGUE_MASTER_PATH.exists()
+    standings_existed = LEAGUE_STANDINGS_PATH.exists()
 
     master_published = False
     standings_published = False
@@ -2883,6 +2121,7 @@ def publish_bundle(
                 LEAGUE_MASTER_PATH.unlink(
                     missing_ok=True
                 )
+
             except OSError:
                 pass
 
@@ -2891,6 +2130,7 @@ def publish_bundle(
                 LEAGUE_STANDINGS_PATH.unlink(
                     missing_ok=True
                 )
+
             except OSError:
                 pass
 
@@ -2917,6 +2157,7 @@ def publish_bundle(
                 path.unlink(
                     missing_ok=True
                 )
+
             except OSError:
                 pass
 
@@ -2929,6 +2170,7 @@ def publish_bundle(
                     path.unlink(
                         missing_ok=True
                     )
+
                 except OSError:
                     pass
 
@@ -2941,7 +2183,9 @@ def run(
         season,
         season_type,
         week,
-    ) = load_current_week_config(CURRENT_WEEK_CONFIG_PATH)
+    ) = load_current_week_config(
+        CURRENT_WEEK_CONFIG_PATH
+    )
 
     report.season = season
     report.week = week
@@ -2957,36 +2201,43 @@ def run(
         1
         for info in team_index.values()
         if str(
-            info.get(
-                "team_abbr",
-                "",
-            )
+            info.get("team_abbr", "")
         ).strip()
     )
 
     report.set_rows(
-        rows_in=len(
-            team_index
-        ),
+        rows_in=len(team_index),
     )
 
-    report.update_details(
-        {
-            "team_master_unique_teams": (
-                len(
-                    team_index
-                )
-            ),
-            "team_master_nonblank_abbreviations": (
-                initial_abbr_count
-            ),
-        }
+    report.update_details({
+        "team_master_unique_teams":
+            len(team_index),
+
+        "team_master_nonblank_abbreviations":
+            initial_abbr_count,
+    })
+
+    # During postseason, retain regular-season conference
+    # membership and standings as the authoritative source.
+    #
+    # The published metadata uses the configured season type
+    # for compatibility with downstream pipeline validation.
+
+    source_season_type = (
+        2
+        if season_type == 3
+        else season_type
+    )
+
+    report.set_detail(
+        "membership_standings_source_season_type",
+        source_season_type,
     )
 
     top_groups = fetch_json(
         groups_url(
             season,
-            season_type,
+            source_season_type,
         ),
         label="top-level CFB groups",
         state=state,
@@ -3015,49 +2266,36 @@ def run(
     )
 
     missing_membership = sorted(
-        set(team_index)
-        - set(memberships)
+        set(team_index) - set(memberships)
     )
 
     missing_abbreviations = sorted(
         team_id
         for team_id in team_index
         if not str(
-            team_abbr_lookup.get(
-                team_id,
-                "",
-            )
+            team_abbr_lookup.get(team_id, "")
         ).strip()
     )
 
-    report.update_details(
-        {
-            "memberships_resolved": (
-                len(
-                    memberships
-                )
-            ),
-            "missing_membership_count": (
-                len(
-                    missing_membership
-                )
-            ),
-            "missing_membership_ids": (
-                missing_membership
-            ),
-            "abbreviations_resolved_from_espn": (
-                abbreviations_resolved
-            ),
-            "missing_abbreviation_count": (
-                len(
-                    missing_abbreviations
-                )
-            ),
-            "missing_abbreviation_ids": (
-                missing_abbreviations
-            ),
-        }
-    )
+    report.update_details({
+        "memberships_resolved":
+            len(memberships),
+
+        "missing_membership_count":
+            len(missing_membership),
+
+        "missing_membership_ids":
+            missing_membership,
+
+        "abbreviations_resolved_from_espn":
+            abbreviations_resolved,
+
+        "missing_abbreviation_count":
+            len(missing_abbreviations),
+
+        "missing_abbreviation_ids":
+            missing_abbreviations,
+    })
 
     if missing_membership:
         raise RuntimeError(
@@ -3075,36 +2313,15 @@ def run(
 
     master_rows = [
         entry[1]
-        for entry
-        in memberships.values()
+        for entry in memberships.values()
     ]
 
     master_rows.sort(
         key=lambda row: (
-            str(
-                row.get(
-                    "conference",
-                    "",
-                )
-            ),
-            str(
-                row.get(
-                    "division",
-                    "",
-                )
-            ),
-            str(
-                row.get(
-                    "team_abbr",
-                    "",
-                )
-            ),
-            str(
-                row.get(
-                    "team_id",
-                    "",
-                )
-            ),
+            str(row.get("conference", "")),
+            str(row.get("division", "")),
+            str(row.get("team_abbr", "")),
+            str(row.get("team_id", "")),
         )
     )
 
@@ -3136,58 +2353,31 @@ def run(
 
     record_scopes = {
         (
-            str(
-                row.get(
-                    "standings_type",
-                    "",
-                )
-            ),
-            str(
-                row.get(
-                    "record_name",
-                    "",
-                )
-            ),
-            str(
-                row.get(
-                    "record_type",
-                    "",
-                )
-            ),
-            str(
-                row.get(
-                    "record_abbreviation",
-                    "",
-                )
-            ),
+            str(row.get("standings_type", "")),
+            str(row.get("record_name", "")),
+            str(row.get("record_type", "")),
+            str(row.get("record_abbreviation", "")),
         )
         for row in standings_rows
     }
 
-    report.update_details(
-        {
-            "master_rows": (
-                len(
-                    master_rows
-                )
-            ),
-            "standings_rows": (
-                len(
-                    standings_rows
-                )
-            ),
-            "standings_record_scopes": (
-                len(
-                    record_scopes
-                )
-            ),
-            "exact_standings_duplicates_removed": (
-                exact_standings_duplicates
-            ),
-            "standings_conflicts": 0,
-            "output_modified": False,
-        }
-    )
+    report.update_details({
+        "master_rows":
+            len(master_rows),
+
+        "standings_rows":
+            len(standings_rows),
+
+        "standings_record_scopes":
+            len(record_scopes),
+
+        "exact_standings_duplicates_removed":
+            exact_standings_duplicates,
+
+        "standings_conflicts": 0,
+
+        "output_modified": False,
+    })
 
     publish_bundle(
         master_rows,
@@ -3195,26 +2385,20 @@ def run(
     )
 
     report.set_rows(
-        rows_out=len(
-            master_rows
-        ),
+        rows_out=len(master_rows),
     )
 
-    report.update_details(
-        {
-            "output_modified": True,
-            "league_master_path": str(
-                LEAGUE_MASTER_PATH
-            ),
-            "league_standings_path": str(
-                LEAGUE_STANDINGS_PATH
-            ),
-        }
-    )
+    report.update_details({
+        "output_modified": True,
 
-    print(
-        "league_master.py completed"
-    )
+        "league_master_path":
+            str(LEAGUE_MASTER_PATH),
+
+        "league_standings_path":
+            str(LEAGUE_STANDINGS_PATH),
+    })
+
+    print("league_master.py completed")
 
     print(
         f"season={season} "
@@ -3228,18 +2412,15 @@ def run(
     )
 
     print(
-        f"groups_discovered="
-        f"{len(groups)}"
+        f"groups_discovered={len(groups)}"
     )
 
     print(
-        f"master_rows="
-        f"{len(master_rows)}"
+        f"master_rows={len(master_rows)}"
     )
 
     print(
-        f"standings_rows="
-        f"{len(standings_rows)}"
+        f"standings_rows={len(standings_rows)}"
     )
 
     print(
@@ -3248,13 +2429,11 @@ def run(
     )
 
     print(
-        f"league_master="
-        f"{LEAGUE_MASTER_PATH}"
+        f"league_master={LEAGUE_MASTER_PATH}"
     )
 
     print(
-        f"league_standings="
-        f"{LEAGUE_STANDINGS_PATH}"
+        f"league_standings={LEAGUE_STANDINGS_PATH}"
     )
 
     return 0
@@ -3270,10 +2449,11 @@ def main() -> int:
         pipeline="cfb",
         league="CFB",
         extra_context={
-            "script_version": (
-                SCRIPT_VERSION
-            ),
-            "source": "ESPN Core API",
+            "script_version":
+                SCRIPT_VERSION,
+
+            "source":
+                "ESPN Core API",
         },
     ) as report:
         report.add_input(
@@ -3298,47 +2478,42 @@ def main() -> int:
         )
 
         try:
-            return run(report, state)
-
-        finally:
-            report.update_details(
-                {
-                    "espn_request_count": (
-                        state.request_count
-                    ),
-                    "espn_request_attempt_count": (
-                        state.request_attempt_count
-                    ),
-                    "espn_request_retry_count": (
-                        state.request_retry_count
-                    ),
-                    "espn_recovered_transient_requests": (
-                        state.recovered_transient_requests
-                    ),
-                    "espn_exhausted_transient_failures": (
-                        state.exhausted_transient_failures
-                    ),
-                    "espn_retry_details": (
-                        list(
-                            state.retry_details
-                        )
-                    ),
-                    "espn_request_failures": (
-                        len(
-                            state.request_failures
-                        )
-                    ),
-                    "espn_request_failure_details": (
-                        list(
-                            state.request_failures
-                        )
-                    ),
-                }
+            return run(
+                report,
+                state,
             )
 
-    raise RuntimeError("context manager unexpectedly suppressed an exception")
+        finally:
+            report.update_details({
+                "espn_request_count":
+                    state.request_count,
+
+                "espn_request_attempt_count":
+                    state.request_attempt_count,
+
+                "espn_request_retry_count":
+                    state.request_retry_count,
+
+                "espn_recovered_transient_requests":
+                    state.recovered_transient_requests,
+
+                "espn_exhausted_transient_failures":
+                    state.exhausted_transient_failures,
+
+                "espn_retry_details":
+                    list(state.retry_details),
+
+                "espn_request_failures":
+                    len(state.request_failures),
+
+                "espn_request_failure_details":
+                    list(state.request_failures),
+            })
+
+    raise RuntimeError(
+        "context manager unexpectedly suppressed an exception"
+    )
+
 
 if __name__ == "__main__":
-    raise SystemExit(
-        main()
-    )
+    raise SystemExit(main())

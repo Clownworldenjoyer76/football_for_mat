@@ -2,77 +2,32 @@
 """
 CFB Week 2+ in-season projection.
 
-This replaces the old NFL Week 2+ projection wrapper.
+Reuses the shared projection model from projection_week1.py with
+completed current-season team statistics.
 
-It reuses the proven CFB projection logic from projection_week1.py, but changes
-the team-strength source from prior-season stats to completed current-season
-team stats.
+Postseason weeks continue after the final regular-season week.
+Historical result coverage includes the appropriate season type
+for each preceding internal week.
 
-Inputs
-------
-1. docs/win/football/cfb/00_intake/schedule/weekly/
-   week_{week}_CFB_weekly_schedule.csv
+Inputs:
+    00_intake/schedule/weekly/week_{week}_CFB_weekly_schedule.csv
+    00_intake/team_stats/{season}_team_stats.csv
+    00_intake/pbp/{season}_pbp.parquet
+    04_final_results/results/
+    data/team_power_index/team_power_index_{season}.csv
+    00_intake/predictions/final/
+    00_intake/injuries/{season}_injuries.csv
+    config/mapping/team_map.csv
+    config/mapping/stadium_map.csv
+    data/travel/{season}_week_{week}_travel.csv
+    data/weather/week_{week}_CFB_weekly_weather.csv
+    config/travel_weather_coefficients.csv
 
-2. docs/win/football/cfb/00_intake/team_stats/
-   {season}_team_stats.csv
+Output:
+    01_merge/week_{week}_CFB_enriched.csv
 
-3. docs/win/football/cfb/data/team_power_index/
-   team_power_index_{season}.csv
-
-4. docs/win/football/cfb/00_intake/predictions/final/
-   {season}_*_{week}_clean_predictions.csv
-
-5. docs/win/football/cfb/00_intake/injuries/
-   {season}_injuries.csv
-
-6. docs/win/football/cfb/config/mapping/team_map.csv
-
-7. docs/win/football/cfb/config/mapping/stadium_map.csv
-
-8. docs/win/football/cfb/data/travel/
-   {season}_week_{week}_travel.csv
-
-9. docs/win/football/cfb/data/weather/
-   week_{week}_CFB_weekly_weather.csv
-
-10. docs/win/football/cfb/config/
-    travel_weather_coefficients.csv
-
-Output
-------
-docs/win/football/cfb/01_merge/week_{week}_CFB_enriched.csv
-
-Target week
------------
-If --season or --week is omitted, the missing target value is read from
-config/current_week.yaml. Explicit CLI values take precedence.
-
-Safety checks
--------------
-- Week 1 is rejected. Use projection_week1.py for Week 1.
-- Only current-season team-stat rows with source week < target week are used.
-- The latest completed team-stat week must equal target_week - 1.
-- Prior completed-game IDs must exactly match the stored PBP game IDs.
-- PBP-derived prior team/week coverage must exactly match team-stat coverage.
-- Betting probabilities are validated.
-- Output season/week/game_id integrity is validated.
-
-Model
------
-The shared projection logic uses:
-- current market spread
-- ESPN FPI
-- finalized ESPN predictions
-- completed current-season team-strength statistics
-- current injuries
-- fitted travel adjustment
-- current market total
-- fitted outdoor-weather adjustment
-- current-season points-per-drive information
-
-For Week 2+, fields containing "prior" in the shared projection output mean
-information available prior to the target game. Their underlying team-strength
-source is the current season rather than the previous season.
+Existing projection formulas, component weights, probability
+calculations, and output schemas are retained.
 """
 
 from __future__ import annotations
@@ -97,21 +52,21 @@ CFB_ROOT = SCRIPT_PATH.parents[2]
 REPORT_ROOT = CFB_ROOT / "errors"
 
 if str(SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(
-        0,
-        str(SCRIPTS_DIR),
-    )
+    sys.path.insert(0, str(SCRIPTS_DIR))
 
 from pipeline_reporter import PipelineReporter
 from pipeline_shared import (
     add_projection_core_arguments,
+    continuous_history_result_paths,
+    expected_week_season_type,
     print_projection_adjustment_counts,
     print_projection_source_counts,
     stage_dataframe_csv,
 )
 
 
-SCRIPT_VERSION = "cfb-inseason-v7-rebuild-all-games-2026-09-21"
+SCRIPT_VERSION = "cfb-inseason-v8-continuous-weeks-2026-12-14"
+
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -132,9 +87,7 @@ def parse_args() -> argparse.Namespace:
         "--week",
         type=int,
         default=None,
-        help=(
-            "Target week. Defaults to config/current_week.yaml."
-        ),
+        help="Target week. Defaults to config/current_week.yaml.",
     )
 
     parser.add_argument(
@@ -209,74 +162,45 @@ def load_current_week_config(
     cfb_root: Path,
 ) -> tuple[int, int]:
     config_path = (
-        cfb_root
-        / "config"
-        / "current_week.yaml"
+        cfb_root / "config" / "current_week.yaml"
     )
 
     if not config_path.is_file():
         raise FileNotFoundError(
-            "Missing current-week config: "
-            f"{config_path}"
+            f"Missing current-week config: {config_path}"
         )
 
     with config_path.open(
-        "r",
-        encoding="utf-8",
+        "r", encoding="utf-8"
     ) as handle:
-        payload = yaml.safe_load(
-            handle
-        )
+        payload = yaml.safe_load(handle)
 
-    if not isinstance(
-        payload,
-        dict,
-    ):
+    if not isinstance(payload, dict):
         raise ValueError(
             "current_week.yaml must contain a mapping"
         )
 
-    values: dict[
-        str,
-        int,
-    ] = {}
+    values: dict[str, int] = {}
 
-    for key in (
-        "season",
-        "week",
-    ):
-        value = payload.get(
-            key
-        )
+    for key in ("season", "week"):
+        value = payload.get(key)
 
-        if isinstance(
-            value,
-            bool,
-        ):
+        if isinstance(value, bool):
             raise ValueError(
                 f"current_week.{key} must be an integer"
             )
 
         try:
-            number = float(
-                str(
-                    value
-                ).strip()
-            )
+            number = float(str(value).strip())
 
-        except (
-            TypeError,
-            ValueError,
-        ) as exc:
+        except (TypeError, ValueError) as exc:
             raise ValueError(
                 f"current_week.{key} must be an integer; "
                 f"found {value!r}"
             ) from exc
 
         if (
-            not math.isfinite(
-                number
-            )
+            not math.isfinite(number)
             or not number.is_integer()
             or number <= 0
         ):
@@ -285,28 +209,15 @@ def load_current_week_config(
                 f"found {value!r}"
             )
 
-        values[
-            key
-        ] = int(
-            number
-        )
+        values[key] = int(number)
 
-    if values[
-        "season"
-    ] < 2000:
+    if values["season"] < 2000:
         raise ValueError(
             "current_week.season is outside the supported range: "
             f"{values['season']}"
         )
 
-    return (
-        values[
-            "season"
-        ],
-        values[
-            "week"
-        ],
-    )
+    return values["season"], values["week"]
 
 
 def resolve_target(
@@ -317,15 +228,9 @@ def resolve_target(
     config_season: int | None = None
     config_week: int | None = None
 
-    if (
-        cli_season is None
-        or cli_week is None
-    ):
-        (
-            config_season,
-            config_week,
-        ) = load_current_week_config(
-            cfb_root
+    if cli_season is None or cli_week is None:
+        config_season, config_week = (
+            load_current_week_config(cfb_root)
         )
 
     season = int(
@@ -350,11 +255,7 @@ def resolve_target(
             f"Invalid target week: {week}"
         )
 
-    return (
-        season,
-        week,
-    )
-
+    return season, week
 
 
 def _validate_projection_weight_args(
@@ -362,11 +263,7 @@ def _validate_projection_weight_args(
     margin_weights: list[float],
 ) -> None:
     if any(
-        not math.isfinite(
-            float(
-                weight
-            )
-        )
+        not math.isfinite(float(weight))
         or weight < 0
         for weight in margin_weights
     ):
@@ -375,25 +272,15 @@ def _validate_projection_weight_args(
             "finite and non-negative"
         )
 
-    if sum(
-        margin_weights
-    ) <= 0:
+    if sum(margin_weights) <= 0:
         raise ValueError(
             "At least one margin component "
             "weight must be positive"
         )
 
     if (
-        not math.isfinite(
-            float(
-                args.market_total_weight
-            )
-        )
-        or not (
-            0.0
-            <= args.market_total_weight
-            <= 1.0
-        )
+        not math.isfinite(float(args.market_total_weight))
+        or not 0.0 <= args.market_total_weight <= 1.0
     ):
         raise ValueError(
             "--market-total-weight must be "
@@ -401,11 +288,7 @@ def _validate_projection_weight_args(
         )
 
     if (
-        not math.isfinite(
-            float(
-                args.margin_sd
-            )
-        )
+        not math.isfinite(float(args.margin_sd))
         or args.margin_sd <= 0
     ):
         raise ValueError(
@@ -414,11 +297,7 @@ def _validate_projection_weight_args(
         )
 
     if (
-        not math.isfinite(
-            float(
-                args.total_sd
-            )
-        )
+        not math.isfinite(float(args.total_sd))
         or args.total_sd <= 0
     ):
         raise ValueError(
@@ -435,10 +314,7 @@ def _validate_projection_weight_args(
 def validate_args(
     args: argparse.Namespace,
 ) -> None:
-    if (
-        args.week is not None
-        and args.week <= 1
-    ):
+    if args.week is not None and args.week <= 1:
         raise ValueError(
             "projection.py is for Week 2+. "
             "Use projection_week1.py for Week 1."
@@ -449,23 +325,13 @@ def validate_args(
             "--min-current-team-weeks must be at least 1"
         )
 
-    if (
-        not math.isfinite(
-            float(
-                args.home_field
-            )
-        )
-    ):
+    if not math.isfinite(float(args.home_field)):
         raise ValueError(
             "--home-field must be finite"
         )
 
     if (
-        not math.isfinite(
-            float(
-                args.drives_per_team
-            )
-        )
+        not math.isfinite(float(args.drives_per_team))
         or args.drives_per_team <= 0
     ):
         raise ValueError(
@@ -495,15 +361,11 @@ def normalized_game_ids(
             f"{label} missing required column: game_id"
         )
 
-    game_ids = frame[
-        "game_id"
-    ].map(
+    game_ids = frame["game_id"].map(
         base.normalize_game_id
     )
 
-    if game_ids.eq(
-        ""
-    ).any():
+    if game_ids.eq("").any():
         raise ValueError(
             f"{label} contains blank game_id values"
         )
@@ -514,9 +376,7 @@ def normalized_game_ids(
 
     if duplicate_mask.any():
         duplicates = (
-            game_ids[
-                duplicate_mask
-            ]
+            game_ids[duplicate_mask]
             .drop_duplicates()
             .tolist()
         )
@@ -544,28 +404,13 @@ def validate_exact_game_coverage(
         label,
     )
 
-    expected_set = set(
-        expected_ids
-    )
+    expected_set = set(expected_ids)
+    actual_set = set(actual_ids)
 
-    actual_set = set(
-        actual_ids
-    )
+    missing = sorted(expected_set - actual_set)
+    unexpected = sorted(actual_set - expected_set)
 
-    missing = sorted(
-        expected_set
-        - actual_set
-    )
-
-    unexpected = sorted(
-        actual_set
-        - expected_set
-    )
-
-    if (
-        missing
-        or unexpected
-    ):
+    if missing or unexpected:
         raise RuntimeError(
             f"{label} game_id coverage does not match "
             "target schedule; "
@@ -601,20 +446,20 @@ def validate_espn_identity(
 
     schedule_work = schedule.copy()
 
-    schedule_work[
-        "_normalized_game_id"
-    ] = normalized_game_ids(
-        schedule_work,
-        "target schedule",
+    schedule_work["_normalized_game_id"] = (
+        normalized_game_ids(
+            schedule_work,
+            "target schedule",
+        )
     )
 
     predictions_work = predictions.copy()
 
-    predictions_work[
-        "_normalized_game_id"
-    ] = normalized_game_ids(
-        predictions_work,
-        "finalized ESPN predictions",
+    predictions_work["_normalized_game_id"] = (
+        normalized_game_ids(
+            predictions_work,
+            "finalized ESPN predictions",
+        )
     )
 
     schedule_lookup = schedule_work.set_index(
@@ -627,64 +472,39 @@ def validate_espn_identity(
         drop=False,
     )
 
-    mismatches: list[
-        dict[
-            str,
-            str,
-        ]
-    ] = []
+    mismatches: list[dict[str, str]] = []
 
     for game_id in schedule_lookup.index:
-        schedule_row = schedule_lookup.loc[
-            game_id
-        ]
-
-        prediction_row = prediction_lookup.loc[
-            game_id
-        ]
+        schedule_row = schedule_lookup.loc[game_id]
+        prediction_row = prediction_lookup.loc[game_id]
 
         expected_home = resolver.resolve(
-            schedule_row.get(
-                "home_team"
-            )
+            schedule_row.get("home_team")
         )
 
         expected_away = resolver.resolve(
-            schedule_row.get(
-                "away_team"
-            )
+            schedule_row.get("away_team")
         )
 
         actual_home = resolver.resolve(
-            prediction_row.get(
-                "home_team"
-            )
+            prediction_row.get("home_team")
         )
 
         actual_away = resolver.resolve(
-            prediction_row.get(
-                "away_team"
-            )
+            prediction_row.get("away_team")
         )
 
         if (
             actual_home != expected_home
             or actual_away != expected_away
         ):
-            mismatches.append(
-                {
-                    "game_id":
-                        game_id,
-                    "expected_home":
-                        expected_home,
-                    "actual_home":
-                        actual_home,
-                    "expected_away":
-                        expected_away,
-                    "actual_away":
-                        actual_away,
-                }
-            )
+            mismatches.append({
+                "game_id": game_id,
+                "expected_home": expected_home,
+                "actual_home": actual_home,
+                "expected_away": expected_away,
+                "actual_away": actual_away,
+            })
 
     if mismatches:
         raise RuntimeError(
@@ -702,11 +522,7 @@ def validate_serialized_output(
     season: int,
     week: int,
 ) -> None:
-    if list(
-        serialized.columns
-    ) != list(
-        projected.columns
-    ):
+    if list(serialized.columns) != list(projected.columns):
         raise RuntimeError(
             "Serialized projection schema changed during write"
         )
@@ -718,9 +534,7 @@ def validate_serialized_output(
 
     missing_columns = sorted(
         required_output_columns
-        - set(
-            serialized.columns
-        )
+        - set(serialized.columns)
     )
 
     if missing_columns:
@@ -745,9 +559,7 @@ def validate_serialized_output(
 
     for column in required_numeric:
         values = pd.to_numeric(
-            serialized[
-                column
-            ],
+            serialized[column],
             errors="coerce",
         )
 
@@ -758,12 +570,7 @@ def validate_serialized_output(
             )
 
         finite = values.map(
-            lambda value:
-                math.isfinite(
-                    float(
-                        value
-                    )
-                )
+            lambda value: math.isfinite(float(value))
         )
 
         if not finite.all():
@@ -786,12 +593,14 @@ def publish_output_atomic(
     )
 
     temporary_path = output_path.with_name(
-        f".{output_path.name}."
-        f"{uuid.uuid4().hex}.tmp"
+        f".{output_path.name}.{uuid.uuid4().hex}.tmp"
     )
 
     try:
-        serialized = stage_dataframe_csv(temporary_path, projected)
+        serialized = stage_dataframe_csv(
+            temporary_path,
+            projected,
+        )
 
         validate_serialized_output(
             serialized,
@@ -801,14 +610,11 @@ def publish_output_atomic(
             week,
         )
 
-        new_bytes = (
-            temporary_path.read_bytes()
-        )
+        new_bytes = temporary_path.read_bytes()
 
         if (
             output_path.is_file()
-            and output_path.read_bytes()
-            == new_bytes
+            and output_path.read_bytes() == new_bytes
         ):
             return False
 
@@ -820,10 +626,7 @@ def publish_output_atomic(
         return True
 
     finally:
-        temporary_path.unlink(
-            missing_ok=True
-        )
-
+        temporary_path.unlink(missing_ok=True)
 
 
 def load_target_schedule(
@@ -838,26 +641,18 @@ def load_target_schedule(
     )
 
     season_num = pd.to_numeric(
-        schedule[
-            "season"
-        ],
+        schedule["season"],
         errors="coerce",
     )
 
     week_num = pd.to_numeric(
-        schedule[
-            "week"
-        ],
+        schedule["week"],
         errors="coerce",
     )
 
     schedule = schedule[
-        season_num.eq(
-            season
-        )
-        & week_num.eq(
-            week
-        )
+        season_num.eq(season)
+        & week_num.eq(week)
     ].copy()
 
     if schedule.empty:
@@ -868,25 +663,15 @@ def load_target_schedule(
             f"in {path}"
         )
 
-    game_ids = schedule[
-        "game_id"
-    ].map(
-        base.clean
-    )
+    game_ids = schedule["game_id"].map(base.clean)
 
-    if game_ids.eq(
-        ""
-    ).any():
+    if game_ids.eq("").any():
         raise ValueError(
             f"{path}: blank game_id found"
         )
 
     duplicates = (
-        game_ids[
-            game_ids.duplicated(
-                keep=False
-            )
-        ]
+        game_ids[game_ids.duplicated(keep=False)]
         .drop_duplicates()
         .tolist()
     )
@@ -904,10 +689,7 @@ def load_current_team_stats(
     path: Path,
     season: int,
     target_week: int,
-) -> tuple[
-    pd.DataFrame,
-    int,
-]:
+) -> tuple[pd.DataFrame, int]:
     team_stats = base.read_csv(
         path,
         [
@@ -920,27 +702,19 @@ def load_current_team_stats(
     )
 
     season_num = pd.to_numeric(
-        team_stats[
-            "season"
-        ],
+        team_stats["season"],
         errors="coerce",
     )
 
     week_num = pd.to_numeric(
-        team_stats[
-            "week"
-        ],
+        team_stats["week"],
         errors="coerce",
     )
 
     usable = team_stats[
-        season_num.eq(
-            season
-        )
+        season_num.eq(season)
         & week_num.notna()
-        & week_num.lt(
-            target_week
-        )
+        & week_num.lt(target_week)
     ].copy()
 
     if usable.empty:
@@ -951,9 +725,7 @@ def load_current_team_stats(
         )
 
     usable_week_num = pd.to_numeric(
-        usable[
-            "week"
-        ],
+        usable["week"],
         errors="coerce",
     )
 
@@ -961,15 +733,9 @@ def load_current_team_stats(
         usable_week_num.max()
     )
 
-    expected_latest_week = (
-        target_week
-        - 1
-    )
+    expected_latest_week = target_week - 1
 
-    if (
-        latest_completed_week
-        != expected_latest_week
-    ):
+    if latest_completed_week != expected_latest_week:
         raise RuntimeError(
             "Current-season team stats are not "
             "caught up to the projection target. "
@@ -981,10 +747,7 @@ def load_current_team_stats(
             f"path={path}"
         )
 
-    return (
-        usable,
-        latest_completed_week,
-    )
+    return usable, latest_completed_week
 
 
 def target_season_type(
@@ -1010,10 +773,7 @@ def target_season_type(
 
     if invalid.any():
         examples = (
-            schedule.loc[
-                invalid,
-                "season_type",
-            ]
+            schedule.loc[invalid, "season_type"]
             .astype(str)
             .drop_duplicates()
             .head(10)
@@ -1025,13 +785,10 @@ def target_season_type(
             f"season_type values: {examples}"
         )
 
-    observed = sorted(
-        {
-            int(value)
-            for value
-            in values.tolist()
-        }
-    )
+    observed = sorted({
+        int(value)
+        for value in values.tolist()
+    })
 
     if len(observed) != 1:
         raise RuntimeError(
@@ -1049,17 +806,12 @@ def historical_result_paths(
     season_type: int,
     target_week: int,
 ) -> list[Path]:
-    return [
-        (
-            results_dir
-            / f"{season}_{season_type}_{prior_week}.csv"
-        )
-        for prior_week
-        in range(
-            1,
-            target_week,
-        )
-    ]
+    return continuous_history_result_paths(
+        results_dir,
+        season,
+        season_type,
+        target_week,
+    )
 
 
 def _history_integer_column(
@@ -1084,10 +836,7 @@ def _history_integer_column(
 
     if invalid.any():
         examples = (
-            frame.loc[
-                invalid,
-                column,
-            ]
+            frame.loc[invalid, column]
             .astype(str)
             .drop_duplicates()
             .head(10)
@@ -1106,25 +855,15 @@ def _history_completed_flag(
     value: Any,
     label: str,
 ) -> bool:
-    text = base.clean(
-        value
-    ).casefold()
+    text = base.clean(value).casefold()
 
     if text in {
-        "1",
-        "1.0",
-        "true",
-        "yes",
-        "y",
+        "1", "1.0", "true", "yes", "y"
     }:
         return True
 
     if text in {
-        "0",
-        "0.0",
-        "false",
-        "no",
-        "n",
+        "0", "0.0", "false", "no", "n"
     }:
         return False
 
@@ -1141,50 +880,102 @@ def _stage1_projection_completed_results(
     season_type: int,
 ) -> dict[str, int]:
     expected_completed: dict[str, int] = {}
-    for expected_week, result_path in enumerate(result_paths, start=1):
+
+    for expected_week, result_path in enumerate(
+        result_paths,
+        start=1,
+    ):
         results = base.read_csv(
             result_path,
-            ["season", "season_type", "week", "game_id", "completed"],
+            [
+                "season",
+                "season_type",
+                "week",
+                "game_id",
+                "completed",
+            ],
             f"final-score results for week {expected_week}",
         )
-        result_season = _history_integer_column(results, "season", str(result_path))
-        result_type = _history_integer_column(results, "season_type", str(result_path))
-        result_week = _history_integer_column(results, "week", str(result_path))
-        if not result_season.eq(season).all():
-            raise RuntimeError(f"{result_path}: wrong season")
-        if not result_type.eq(season_type).all():
-            raise RuntimeError(f"{result_path}: wrong season_type")
-        if not result_week.eq(expected_week).all():
-            raise RuntimeError(f"{result_path}: wrong week")
 
-        result_ids = results["game_id"].map(base.normalize_game_id)
+        result_season = _history_integer_column(
+            results, "season", str(result_path)
+        )
+
+        result_type = _history_integer_column(
+            results, "season_type", str(result_path)
+        )
+
+        result_week = _history_integer_column(
+            results, "week", str(result_path)
+        )
+
+        if not result_season.eq(season).all():
+            raise RuntimeError(
+                f"{result_path}: wrong season"
+            )
+
+        expected_type = expected_week_season_type(
+            season,
+            season_type,
+            expected_week,
+        )
+
+        if not result_type.eq(expected_type).all():
+            raise RuntimeError(
+                f"{result_path}: wrong season_type"
+            )
+
+        if not result_week.eq(expected_week).all():
+            raise RuntimeError(
+                f"{result_path}: wrong week"
+            )
+
+        result_ids = results["game_id"].map(
+            base.normalize_game_id
+        )
+
         if result_ids.eq("").any():
-            raise RuntimeError(f"{result_path}: blank game_id")
+            raise RuntimeError(
+                f"{result_path}: blank game_id"
+            )
+
         if result_ids.duplicated().any():
             duplicates = (
                 result_ids[result_ids.duplicated(False)]
-                .drop_duplicates().head(10).tolist()
+                .drop_duplicates()
+                .head(10)
+                .tolist()
             )
+
             raise RuntimeError(
-                f"{result_path}: duplicate game_id values: {duplicates}"
+                f"{result_path}: duplicate game_id values: "
+                f"{duplicates}"
             )
 
         for position, (game_id, completed_raw) in enumerate(
-            zip(result_ids, results["completed"], strict=True),
+            zip(
+                result_ids,
+                results["completed"],
+                strict=True,
+            ),
             start=2,
         ):
             completed = _history_completed_flag(
                 completed_raw,
                 f"{result_path} line {position}: completed",
             )
+
             if not completed:
                 continue
+
             if game_id in expected_completed:
                 raise RuntimeError(
-                    "Completed game_id appears in multiple prior result weeks: "
-                    f"{game_id}"
+                    "Completed game_id appears in multiple "
+                    f"prior result weeks: {game_id}"
                 )
+
             expected_completed[game_id] = expected_week
+
     return expected_completed
 
 
@@ -1195,69 +986,126 @@ def _stage1_projection_pbp_coverage(
     target_week: int,
 ) -> tuple[set[str], set[tuple[int, str]]]:
     if not pbp_path.is_file():
-        raise FileNotFoundError(f"Missing current-season PBP: {pbp_path}")
+        raise FileNotFoundError(
+            f"Missing current-season PBP: {pbp_path}"
+        )
+
     try:
         pbp = pd.read_parquet(
             pbp_path,
-            columns=["season", "week", "game_id", "homeTeamId", "awayTeamId"],
+            columns=[
+                "season",
+                "week",
+                "game_id",
+                "homeTeamId",
+                "awayTeamId",
+            ],
         )
+
     except Exception as exc:
         raise RuntimeError(
-            f"Unable to read PBP coverage input {pbp_path}: {exc}"
+            f"Unable to read PBP coverage input "
+            f"{pbp_path}: {exc}"
         ) from exc
+
     if pbp.empty:
-        raise RuntimeError(f"PBP coverage input is empty: {pbp_path}")
+        raise RuntimeError(
+            f"PBP coverage input is empty: {pbp_path}"
+        )
 
-    pbp_season = _history_integer_column(pbp, "season", str(pbp_path))
-    pbp_week = _history_integer_column(pbp, "week", str(pbp_path))
+    pbp_season = _history_integer_column(
+        pbp, "season", str(pbp_path)
+    )
+
+    pbp_week = _history_integer_column(
+        pbp, "week", str(pbp_path)
+    )
+
     if not pbp_season.eq(season).all():
-        observed = sorted(pbp_season.unique().tolist())
-        raise RuntimeError(f"{pbp_path}: PBP season mismatch: {observed}")
-    if pbp_week.le(0).any():
-        raise RuntimeError(f"{pbp_path}: PBP contains non-positive week")
+        observed = sorted(
+            pbp_season.unique().tolist()
+        )
 
-    prior_pbp = pbp.loc[pbp_week.lt(target_week)].copy()
-    prior_pbp["_history_week"] = pbp_week.loc[prior_pbp.index].astype(int)
-    prior_pbp["_history_game_id"] = prior_pbp["game_id"].map(base.normalize_game_id)
+        raise RuntimeError(
+            f"{pbp_path}: PBP season mismatch: {observed}"
+        )
+
+    if pbp_week.le(0).any():
+        raise RuntimeError(
+            f"{pbp_path}: PBP contains non-positive week"
+        )
+
+    prior_pbp = pbp.loc[
+        pbp_week.lt(target_week)
+    ].copy()
+
+    prior_pbp["_history_week"] = (
+        pbp_week.loc[prior_pbp.index].astype(int)
+    )
+
+    prior_pbp["_history_game_id"] = (
+        prior_pbp["game_id"].map(base.normalize_game_id)
+    )
+
     if prior_pbp["_history_game_id"].eq("").any():
-        raise RuntimeError(f"{pbp_path}: prior PBP contains blank game_id")
+        raise RuntimeError(
+            f"{pbp_path}: prior PBP contains blank game_id"
+        )
 
     pbp_game_ids: set[str] = set()
     expected_pairs: set[tuple[int, str]] = set()
-    for game_id, group in prior_pbp.groupby("_history_game_id", sort=False):
-        weeks = {int(value) for value in group["_history_week"].tolist()}
+
+    for game_id, group in prior_pbp.groupby(
+        "_history_game_id",
+        sort=False,
+    ):
+        weeks = {
+            int(value)
+            for value in group["_history_week"].tolist()
+        }
+
         if len(weeks) != 1:
             raise RuntimeError(
                 "PBP game appears in multiple weeks: "
                 f"game_id={game_id}, weeks={sorted(weeks)}"
             )
+
         home_ids = {
             base.normalize_game_id(value)
             for value in group["homeTeamId"]
             if base.normalize_game_id(value)
         }
+
         away_ids = {
             base.normalize_game_id(value)
             for value in group["awayTeamId"]
             if base.normalize_game_id(value)
         }
+
         if len(home_ids) != 1 or len(away_ids) != 1:
             raise RuntimeError(
-                "PBP does not contain one stable home/away team identity for "
-                f"game_id={game_id}; home_ids={sorted(home_ids)}, "
+                "PBP does not contain one stable home/away "
+                "team identity for "
+                f"game_id={game_id}; "
+                f"home_ids={sorted(home_ids)}, "
                 f"away_ids={sorted(away_ids)}"
             )
+
         week_value = next(iter(weeks))
         home_id = next(iter(home_ids))
         away_id = next(iter(away_ids))
+
         if home_id == away_id:
             raise RuntimeError(
                 "PBP home/away team IDs are identical "
                 f"for game_id={game_id}: {home_id}"
             )
+
         pbp_game_ids.add(game_id)
+
         expected_pairs.add((week_value, home_id))
         expected_pairs.add((week_value, away_id))
+
     return pbp_game_ids, expected_pairs
 
 
@@ -1266,35 +1114,67 @@ def _stage1_projection_validate_team_stats(
     expected_pairs: set[tuple[int, str]],
 ) -> set[tuple[int, str]]:
     stat_weeks = _history_integer_column(
-        team_stats, "week", "current-season team stats"
+        team_stats,
+        "week",
+        "current-season team stats",
     )
-    stat_team_ids = team_stats["team"].map(base.normalize_game_id)
+
+    stat_team_ids = team_stats["team"].map(
+        base.normalize_game_id
+    )
+
     if stat_team_ids.eq("").any():
-        raise RuntimeError("Current-season team stats contain blank team IDs")
+        raise RuntimeError(
+            "Current-season team stats contain blank team IDs"
+        )
+
     actual_pair_rows = list(
-        zip(stat_weeks.tolist(), stat_team_ids.tolist(), strict=True)
+        zip(
+            stat_weeks.tolist(),
+            stat_team_ids.tolist(),
+            strict=True,
+        )
     )
+
     if len(actual_pair_rows) != len(set(actual_pair_rows)):
         duplicates = (
-            pd.DataFrame(actual_pair_rows, columns=["week", "team"])
-            .loc[lambda frame: frame.duplicated(["week", "team"], keep=False)]
-            .drop_duplicates().head(10).to_dict(orient="records")
+            pd.DataFrame(
+                actual_pair_rows,
+                columns=["week", "team"],
+            )
+            .loc[
+                lambda frame: frame.duplicated(
+                    ["week", "team"],
+                    keep=False,
+                )
+            ]
+            .drop_duplicates()
+            .head(10)
+            .to_dict(orient="records")
         )
+
         raise RuntimeError(
-            "Current-season team stats contain duplicate (week, team) rows: "
-            f"{duplicates}"
+            "Current-season team stats contain duplicate "
+            f"(week, team) rows: {duplicates}"
         )
+
     actual_pairs = set(actual_pair_rows)
+
     missing = sorted(expected_pairs - actual_pairs)
     unexpected = sorted(actual_pairs - expected_pairs)
+
     if missing or unexpected:
         raise RuntimeError(
-            "Current-season team-stat coverage does not exactly match "
-            "completed PBP team/week coverage. "
-            f"expected_rows={len(expected_pairs)} actual_rows={len(actual_pairs)} "
-            f"missing_count={len(missing)} unexpected_count={len(unexpected)} "
-            f"missing_examples={missing[:10]} unexpected_examples={unexpected[:10]}"
+            "Current-season team-stat coverage does not "
+            "exactly match completed PBP team/week coverage. "
+            f"expected_rows={len(expected_pairs)} "
+            f"actual_rows={len(actual_pairs)} "
+            f"missing_count={len(missing)} "
+            f"unexpected_count={len(unexpected)} "
+            f"missing_examples={missing[:10]} "
+            f"unexpected_examples={unexpected[:10]}"
         )
+
     return actual_pairs
 
 
@@ -1307,24 +1187,38 @@ def validate_completed_history_coverage(
     season_type: int,
     target_week: int,
 ) -> dict[str, object]:
-    expected_completed = _stage1_projection_completed_results(
-        result_paths,
-        season=season,
-        season_type=season_type,
+    expected_completed = (
+        _stage1_projection_completed_results(
+            result_paths,
+            season=season,
+            season_type=season_type,
+        )
     )
+
     if not expected_completed:
         raise RuntimeError(
-            "No completed games were found in prior-week final-score results"
+            "No completed games were found in "
+            "prior-week final-score results"
         )
 
-    pbp_game_ids, expected_pairs = _stage1_projection_pbp_coverage(
-        pbp_path,
-        season=season,
-        target_week=target_week,
+    pbp_game_ids, expected_pairs = (
+        _stage1_projection_pbp_coverage(
+            pbp_path,
+            season=season,
+            target_week=target_week,
+        )
     )
+
     expected_game_ids = set(expected_completed)
-    missing_pbp = sorted(expected_game_ids - pbp_game_ids)
-    unexpected_pbp = sorted(pbp_game_ids - expected_game_ids)
+
+    missing_pbp = sorted(
+        expected_game_ids - pbp_game_ids
+    )
+
+    unexpected_pbp = sorted(
+        pbp_game_ids - expected_game_ids
+    )
+
     if missing_pbp or unexpected_pbp:
         raise RuntimeError(
             "Completed-game PBP coverage mismatch. "
@@ -1336,19 +1230,24 @@ def validate_completed_history_coverage(
             f"unexpected_examples={unexpected_pbp[:10]}"
         )
 
-    actual_pairs = _stage1_projection_validate_team_stats(
-        team_stats,
-        expected_pairs,
+    actual_pairs = (
+        _stage1_projection_validate_team_stats(
+            team_stats,
+            expected_pairs,
+        )
     )
+
     return {
         "completed_result_games": len(expected_game_ids),
         "pbp_prior_games": len(pbp_game_ids),
         "expected_team_week_rows": len(expected_pairs),
         "team_stats_team_week_rows": len(actual_pairs),
-        "result_files": [str(path) for path in result_paths],
+        "result_files": [
+            str(path)
+            for path in result_paths
+        ],
         "pbp_path": str(pbp_path),
     }
-
 
 
 def validate_output(
@@ -1357,80 +1256,58 @@ def validate_output(
     season: int,
     week: int,
 ) -> None:
-    if len(
-        projected
-    ) != len(
-        schedule
-    ):
+    if len(projected) != len(schedule):
         raise RuntimeError(
             "Projection row count does not match "
             "target schedule row count"
         )
 
     projected_season = pd.to_numeric(
-        projected[
-            "season"
-        ],
+        projected["season"],
         errors="coerce",
     )
 
     projected_week = pd.to_numeric(
-        projected[
-            "week"
-        ],
+        projected["week"],
         errors="coerce",
     )
 
-    if not projected_season.eq(
-        season
-    ).all():
+    if not projected_season.eq(season).all():
         raise RuntimeError(
             "Projection output contains "
             "an unexpected season"
         )
 
-    if not projected_week.eq(
-        week
-    ).all():
+    if not projected_week.eq(week).all():
         raise RuntimeError(
             "Projection output contains "
             "an unexpected week"
         )
 
-    expected_ids = schedule[
-        "game_id"
-    ].map(
-        base.clean
-    ).tolist()
+    expected_ids = (
+        schedule["game_id"]
+        .map(base.clean)
+        .tolist()
+    )
 
-    actual_ids = projected[
-        "game_id"
-    ].map(
-        base.clean
-    ).tolist()
+    actual_ids = (
+        projected["game_id"]
+        .map(base.clean)
+        .tolist()
+    )
 
-    if (
-        actual_ids
-        != expected_ids
-    ):
+    if actual_ids != expected_ids:
         raise RuntimeError(
-            "Projection output game_id "
-            "order changed"
+            "Projection output game_id order changed"
         )
 
-    if projected[
-        "game_id"
-    ].map(
-        base.clean
-    ).duplicated().any():
+    if projected["game_id"].map(base.clean).duplicated().any():
         raise RuntimeError(
             "Projection output contains "
             "duplicate game_id values"
         )
 
-    base.validate_probability_output(
-        projected
-    )
+    base.validate_probability_output(projected)
 
 
 def run(
@@ -1446,10 +1323,7 @@ def run(
         / "00_intake"
         / "schedule"
         / "weekly"
-        / (
-            f"week_{week}_"
-            "CFB_weekly_schedule.csv"
-        )
+        / f"week_{week}_CFB_weekly_schedule.csv"
     )
 
     if week <= 1:
@@ -1502,10 +1376,7 @@ def run(
         cfb_root
         / "data"
         / "team_power_index"
-        / (
-            f"team_power_index_"
-            f"{season}.csv"
-        )
+        / f"team_power_index_{season}.csv"
     )
 
     predictions_dir = (
@@ -1558,28 +1429,18 @@ def run(
         weather_path,
         travel_weather_coefficients_path,
     ):
-        report.add_input(
-            input_path
-        )
+        report.add_input(input_path)
 
-    report.add_output(
-        output_path
-    )
+    report.add_output(output_path)
 
-    report.update_details(
-        {
-            "dry_run": bool(
-                args.dry_run
-            ),
-            "fresh_injury_days": int(
-                args.fresh_injury_days
-            ),
-            "min_current_team_weeks": int(
-                args.min_current_team_weeks
-            ),
-            "output_modified": False,
-        }
-    )
+    report.update_details({
+        "dry_run": bool(args.dry_run),
+        "fresh_injury_days": int(args.fresh_injury_days),
+        "min_current_team_weeks": int(
+            args.min_current_team_weeks
+        ),
+        "output_modified": False,
+    })
 
     schedule = load_target_schedule(
         schedule_path,
@@ -1588,16 +1449,12 @@ def run(
     )
 
     report.set_rows(
-        rows_in=len(
-            schedule
-        ),
+        rows_in=len(schedule),
     )
 
     report.set_detail(
         "schedule_game_count",
-        len(
-            schedule
-        ),
+        len(schedule),
     )
 
     season_type = target_season_type(
@@ -1614,9 +1471,7 @@ def run(
     )
 
     for result_path in result_paths:
-        report.add_input(
-            result_path
-        )
+        report.add_input(result_path)
 
     report.set_detail(
         "season_type",
@@ -1632,9 +1487,7 @@ def run(
         "team map",
     )
 
-    resolver = base.TeamResolver(
-        team_map
-    )
+    resolver = base.TeamResolver(team_map)
 
     (
         current_team_stats,
@@ -1676,13 +1529,11 @@ def run(
         fpi,
     )
 
-    espn_predictions = (
-        base.load_espn_predictions(
-            predictions_dir,
-            season,
-            week,
-            resolver,
-        )
+    espn_predictions = base.load_espn_predictions(
+        predictions_dir,
+        season,
+        week,
+        resolver,
     )
 
     home_stadium_lookup = (
@@ -1692,11 +1543,9 @@ def run(
         )
     )
 
-    injury_lookup = (
-        base.build_injury_lookup(
-            injuries_path,
-            resolver,
-        )
+    injury_lookup = base.build_injury_lookup(
+        injuries_path,
+        resolver,
     )
 
     travel = base.load_game_feature_file(
@@ -1742,38 +1591,24 @@ def run(
     )
 
     selected_margin_features = sorted(
-        travel_weather_coefficients.get(
-            "margin",
-            {},
-        )
+        travel_weather_coefficients.get("margin", {})
     )
 
     selected_total_features = sorted(
-        travel_weather_coefficients.get(
-            "total",
-            {},
-        )
+        travel_weather_coefficients.get("total", {})
     )
 
     selected_coefficient_count = (
-        len(
-            selected_margin_features
-        )
-        + len(
-            selected_total_features
-        )
+        len(selected_margin_features)
+        + len(selected_total_features)
     )
 
-    # projection_week1.py uses these module globals when determining
-    # whether the team-strength component is reliable and when writing
-    # the projection-version audit field.
+    # Retain the shared projection model's global settings.
     base.MIN_PRIOR_TEAM_WEEKS = int(
         args.min_current_team_weeks
     )
 
-    base.SCRIPT_VERSION = (
-        SCRIPT_VERSION
-    )
+    base.SCRIPT_VERSION = SCRIPT_VERSION
 
     projected = base.build_projection(
         schedule,
@@ -1797,257 +1632,169 @@ def run(
     )
 
     current_week_counts = pd.to_numeric(
-        current_prior[
-            "prior_team_weeks"
-        ],
+        current_prior["prior_team_weeks"],
         errors="coerce",
     )
 
     market_spread_count = int(
         pd.to_numeric(
-            projected[
-                "market_home_margin"
-            ],
+            projected["market_home_margin"],
             errors="coerce",
         ).notna().sum()
     )
 
     fpi_component_count = int(
         pd.to_numeric(
-            projected[
-                "fpi_home_margin"
-            ],
+            projected["fpi_home_margin"],
             errors="coerce",
         ).notna().sum()
     )
 
     espn_component_count = int(
         pd.to_numeric(
-            projected[
-                "espn_home_margin"
-            ],
+            projected["espn_home_margin"],
             errors="coerce",
         ).notna().sum()
     )
 
     team_stats_component_count = int(
         pd.to_numeric(
-            projected[
-                "prior_home_margin"
-            ],
+            projected["prior_home_margin"],
             errors="coerce",
         ).notna().sum()
     )
 
     market_total_count = int(
         pd.to_numeric(
-            projected[
-                "market_total"
-            ],
+            projected["market_total"],
             errors="coerce",
         ).notna().sum()
     )
 
     injury_adjustment_count = int(
         pd.to_numeric(
-            projected[
-                "injury_margin_adjustment"
-            ],
+            projected["injury_margin_adjustment"],
             errors="coerce",
         )
-        .fillna(
-            0
-        )
+        .fillna(0)
         .abs()
-        .gt(
-            0
-        )
+        .gt(0)
         .sum()
     )
 
     travel_adjustment_count = int(
         pd.to_numeric(
-            projected[
-                "travel_margin_adjustment"
-            ],
+            projected["travel_margin_adjustment"],
             errors="coerce",
         )
-        .fillna(
-            0
-        )
+        .fillna(0)
         .abs()
-        .gt(
-            0
-        )
+        .gt(0)
         .sum()
     )
 
     weather_adjustment_count = int(
         pd.to_numeric(
-            projected[
-                "weather_total_adjustment"
-            ],
+            projected["weather_total_adjustment"],
             errors="coerce",
         )
-        .fillna(
-            0
-        )
+        .fillna(0)
         .abs()
-        .gt(
-            0
-        )
+        .gt(0)
         .sum()
     )
 
     injury_input_rows = sum(
-        len(
-            group
-        )
-        for group
-        in injury_lookup.values()
+        len(group)
+        for group in injury_lookup.values()
     )
 
     report.set_rows(
-        rows_out=len(
-            projected
+        rows_out=len(projected),
+    )
+
+    report.update_details({
+        "projection_game_count": len(projected),
+        "team_stats_source_rows": len(current_team_stats),
+
+        "latest_completed_team_stats_week":
+            latest_completed_week,
+
+        "teams_with_current_stats": len(current_prior),
+        "fpi_team_count": len(fpi),
+        "espn_prediction_game_count": len(espn_predictions),
+        "injury_lookup_team_count": len(injury_lookup),
+        "injury_input_rows": injury_input_rows,
+        "travel_input_rows": len(travel),
+        "weather_input_rows": len(weather),
+
+        "travel_weather_coefficient_count":
+            selected_coefficient_count,
+
+        "travel_margin_features_selected":
+            selected_margin_features,
+
+        "weather_total_features_selected":
+            selected_total_features,
+
+        "games_with_market_spread":
+            market_spread_count,
+
+        "games_with_fpi_component":
+            fpi_component_count,
+
+        "games_with_espn_component":
+            espn_component_count,
+
+        "games_with_current_team_stats_component":
+            team_stats_component_count,
+
+        "games_with_market_total":
+            market_total_count,
+
+        "games_with_fresh_injury_adjustment":
+            injury_adjustment_count,
+
+        "games_with_travel_adjustment":
+            travel_adjustment_count,
+
+        "games_with_weather_adjustment":
+            weather_adjustment_count,
+
+        "home_team_stats_fallbacks": int(
+            pd.to_numeric(
+                projected["home_prior_fallback"],
+                errors="coerce",
+            ).fillna(0).sum()
         ),
-    )
 
-    report.update_details(
-        {
-            "projection_game_count": len(
-                projected
-            ),
-            "team_stats_source_rows": len(
-                current_team_stats
-            ),
-            "latest_completed_team_stats_week": (
-                latest_completed_week
-            ),
-            "teams_with_current_stats": len(
-                current_prior
-            ),
-            "fpi_team_count": len(
-                fpi
-            ),
-            "espn_prediction_game_count": len(
-                espn_predictions
-            ),
-            "injury_lookup_team_count": len(
-                injury_lookup
-            ),
-            "injury_input_rows": (
-                injury_input_rows
-            ),
-            "travel_input_rows": len(
-                travel
-            ),
-            "weather_input_rows": len(
-                weather
-            ),
-            "travel_weather_coefficient_count": (
-                selected_coefficient_count
-            ),
-            "travel_margin_features_selected": (
-                selected_margin_features
-            ),
-            "weather_total_features_selected": (
-                selected_total_features
-            ),
-            "games_with_market_spread": (
-                market_spread_count
-            ),
-            "games_with_fpi_component": (
-                fpi_component_count
-            ),
-            "games_with_espn_component": (
-                espn_component_count
-            ),
-            "games_with_current_team_stats_component": (
-                team_stats_component_count
-            ),
-            "games_with_market_total": (
-                market_total_count
-            ),
-            "games_with_fresh_injury_adjustment": (
-                injury_adjustment_count
-            ),
-            "games_with_travel_adjustment": (
-                travel_adjustment_count
-            ),
-            "games_with_weather_adjustment": (
-                weather_adjustment_count
-            ),
-            "home_team_stats_fallbacks": int(
-                pd.to_numeric(
-                    projected[
-                        "home_prior_fallback"
-                    ],
-                    errors="coerce",
-                )
-                .fillna(
-                    0
-                )
-                .sum()
-            ),
-            "away_team_stats_fallbacks": int(
-                pd.to_numeric(
-                    projected[
-                        "away_prior_fallback"
-                    ],
-                    errors="coerce",
-                )
-                .fillna(
-                    0
-                )
-                .sum()
-            ),
-            "team_stats_margin_disabled": int(
-                pd.to_numeric(
-                    projected[
-                        "prior_home_margin"
-                    ],
-                    errors="coerce",
-                )
-                .isna()
-                .sum()
-            ),
-            "probability_margin_sd": float(
-                args.margin_sd
-            ),
-            "probability_total_sd": float(
-                args.total_sd
-            ),
-            "output_path": str(
-                output_path
-            ),
-        }
-    )
+        "away_team_stats_fallbacks": int(
+            pd.to_numeric(
+                projected["away_prior_fallback"],
+                errors="coerce",
+            ).fillna(0).sum()
+        ),
+
+        "team_stats_margin_disabled": int(
+            pd.to_numeric(
+                projected["prior_home_margin"],
+                errors="coerce",
+            ).isna().sum()
+        ),
+
+        "probability_margin_sd": float(args.margin_sd),
+        "probability_total_sd": float(args.total_sd),
+        "output_path": str(output_path),
+    })
+
+    print(f"projection.py version={SCRIPT_VERSION}")
+    print(f"season={season}")
+    print(f"week={week}")
+    print(f"schedule={schedule_path}")
+    print(f"games={len(projected)}")
 
     print(
-        f"projection.py version="
-        f"{SCRIPT_VERSION}"
-    )
-
-    print(
-        f"season={season}"
-    )
-
-    print(
-        f"week={week}"
-    )
-
-    print(
-        f"schedule={schedule_path}"
-    )
-
-    print(
-        f"games={len(projected)}"
-    )
-
-    print(
-        "team_stats_source="
-        f"{team_stats_path}"
+        f"team_stats_source={team_stats_path}"
     )
 
     print(
@@ -2061,8 +1808,7 @@ def run(
     )
 
     print(
-        "teams_with_current_stats="
-        f"{len(current_prior)}"
+        f"teams_with_current_stats={len(current_prior)}"
     )
 
     if not current_week_counts.empty:
@@ -2101,24 +1847,16 @@ def run(
     print_projection_adjustment_counts(projected)
 
     print(
-        "probability_margin_sd="
-        f"{float(args.margin_sd):g}"
+        f"probability_margin_sd={float(args.margin_sd):g}"
     )
 
     print(
-        "probability_total_sd="
-        f"{float(args.total_sd):g}"
+        f"probability_total_sd={float(args.total_sd):g}"
     )
 
     if args.dry_run:
-        print(
-            "output_modified=no"
-        )
-
-        print(
-            "status=dry_run_success"
-        )
-
+        print("output_modified=no")
+        print("status=dry_run_success")
         return 0
 
     output_modified = publish_output_atomic(
@@ -2134,18 +1872,14 @@ def run(
         output_modified,
     )
 
-    print(
-        f"output={output_path}"
-    )
+    print(f"output={output_path}")
 
     print(
         "output_modified="
         f"{'yes' if output_modified else 'no'}"
     )
 
-    print(
-        "status=success"
-    )
+    print("status=success")
 
     return 0
 
@@ -2165,22 +1899,13 @@ def main() -> int:
             else None
         ),
         extra_context={
-            "script_version": (
-                SCRIPT_VERSION
-            ),
-            "projection_scope": (
-                "week_2_plus"
-            ),
+            "script_version": SCRIPT_VERSION,
+            "projection_scope": "week_2_plus",
         },
     ) as report:
-        validate_args(
-            args
-        )
+        validate_args(args)
 
-        (
-            season,
-            week,
-        ) = resolve_target(
+        season, week = resolve_target(
             args.season,
             args.week,
             CFB_ROOT,
@@ -2196,9 +1921,10 @@ def main() -> int:
             week,
         )
 
-    raise RuntimeError("context manager unexpectedly suppressed an exception")
+    raise RuntimeError(
+        "context manager unexpectedly suppressed an exception"
+    )
+
 
 if __name__ == "__main__":
-    raise SystemExit(
-        main()
-    )
+    raise SystemExit(main())

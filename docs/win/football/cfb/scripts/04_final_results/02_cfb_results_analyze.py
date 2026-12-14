@@ -9,9 +9,9 @@ Reads:
 Writes:
     04_final_results/intermediate/work_cfb.csv
 
-The grader remains the source of truth for grades and profit units. This script
-validates the graded files, verifies its extracted ledger against the grader's
-per-game totals, then publishes the reporting ledger.
+The grader remains the source of truth for grades and profit units.
+Regular-season and postseason weeks retain their respective season
+types while sharing continuous internal week numbering.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ import pandas as pd
 import yaml
 
 
-SCRIPT_VERSION = "cfb-results-analyze-v4-signed-spread-buckets-2026-10-01"
+SCRIPT_VERSION = "cfb-results-analyze-v5-continuous-weeks-2026-12-14"
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 CFB_ROOT = SCRIPT_DIR.parents[1]
@@ -42,14 +42,19 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from pipeline_reporter import PipelineReporter
-from pipeline_shared import stage_dataframe_csv
+from pipeline_shared import (
+    expected_week_season_type,
+    stage_dataframe_csv,
+)
 
 
 DEFAULT_GRADED_DIR = CFB_ROOT / "04_final_results" / "graded"
 DEFAULT_OUTPUT_DIR = CFB_ROOT / "04_final_results" / "intermediate"
 DEFAULT_OUTPUT_FILE = DEFAULT_OUTPUT_DIR / "work_cfb.csv"
 
-GRADED_FILE_RE = re.compile(r"^week_(\d+)_CFB_graded\.csv$")
+GRADED_FILE_RE = re.compile(
+    r"^week_(\d+)_CFB_graded\.csv$"
+)
 
 MARKETS = {
     "moneyline": {
@@ -80,8 +85,13 @@ VALID_GRADES = {
     "Invalid Line",
 }
 
-SETTLED_GRADES = {"Win", "Loss", "Push", "Void"}
-PENDING_GRADES = {"Pending", "Invalid Selection", "Invalid Line"}
+SETTLED_GRADES = {
+    "Win", "Loss", "Push", "Void"
+}
+
+PENDING_GRADES = {
+    "Pending", "Invalid Selection", "Invalid Line"
+}
 
 BASE_REQUIRED_COLUMNS = [
     "season",
@@ -181,7 +191,9 @@ def clean(value: Any) -> str:
 
     text = str(value).strip()
 
-    if text.casefold() in {"", "nan", "none", "null", "<na>", "nat"}:
+    if text.casefold() in {
+        "", "nan", "none", "null", "<na>", "nat"
+    }:
         return ""
 
     return text
@@ -210,7 +222,10 @@ def optional_float(value: Any) -> float | None:
     return result if math.isfinite(result) else None
 
 
-def required_float(value: Any, label: str) -> float:
+def required_float(
+    value: Any,
+    label: str,
+) -> float:
     text = clean(value)
 
     if not text:
@@ -218,18 +233,24 @@ def required_float(value: Any, label: str) -> float:
 
     try:
         result = float(text)
+
     except (TypeError, ValueError) as exc:
         raise RuntimeError(
             f"{label} must be numeric; found {value!r}"
         ) from exc
 
     if not math.isfinite(result):
-        fail(f"{label} must be finite; found {value!r}")
+        fail(
+            f"{label} must be finite; found {value!r}"
+        )
 
     return result
 
 
-def required_int(value: Any, label: str) -> int:
+def required_int(
+    value: Any,
+    label: str,
+) -> int:
     number = required_float(value, label)
 
     if not number.is_integer():
@@ -241,13 +262,20 @@ def required_int(value: Any, label: str) -> int:
     return int(number)
 
 
-def strict_flag(value: Any, label: str) -> bool:
+def strict_flag(
+    value: Any,
+    label: str,
+) -> bool:
     text = clean(value).casefold()
 
-    if text in {"1", "1.0", "true", "yes", "y"}:
+    if text in {
+        "1", "1.0", "true", "yes", "y"
+    }:
         return True
 
-    if text in {"0", "0.0", "false", "no", "n"}:
+    if text in {
+        "0", "0.0", "false", "no", "n"
+    }:
         return False
 
     fail(
@@ -256,7 +284,10 @@ def strict_flag(value: Any, label: str) -> bool:
     )
 
 
-def normalize_grade(value: Any, label: str) -> str:
+def normalize_grade(
+    value: Any,
+    label: str,
+) -> str:
     raw = clean(value).upper()
 
     mapping = {
@@ -277,8 +308,7 @@ def normalize_grade(value: Any, label: str) -> str:
 
     if result not in VALID_GRADES:
         fail(
-            f"{label} has unsupported grade "
-            f"{value!r}"
+            f"{label} has unsupported grade {value!r}"
         )
 
     return result
@@ -309,8 +339,7 @@ def load_config(path: Path) -> dict[str, Any]:
         )
 
     with path.open(
-        "r",
-        encoding="utf-8",
+        "r", encoding="utf-8"
     ) as handle:
         data = yaml.safe_load(handle)
 
@@ -350,9 +379,7 @@ def resolve_target(
     )
 
     if season < 1900:
-        fail(
-            f"Invalid season: {season}"
-        )
+        fail(f"Invalid season: {season}")
 
     if season_type <= 0:
         fail(
@@ -390,9 +417,7 @@ def discover_files(
             f"{graded_dir}"
         )
 
-    discovered: list[
-        tuple[int, Path]
-    ] = []
+    discovered: list[tuple[int, Path]] = []
 
     for path in graded_dir.glob(
         "week_*_CFB_graded.csv"
@@ -403,10 +428,7 @@ def discover_files(
 
         if match:
             discovered.append(
-                (
-                    int(match.group(1)),
-                    path,
-                )
+                (int(match.group(1)), path)
             )
 
     return sorted(
@@ -422,9 +444,7 @@ def read_graded_file(
     path: Path,
 ) -> pd.DataFrame:
     if not path.is_file():
-        fail(
-            f"Missing graded file: {path}"
-        )
+        fail(f"Missing graded file: {path}")
 
     df = pd.read_csv(
         path,
@@ -453,9 +473,7 @@ def build_side_group(
     market_type: str,
     bet_side: str,
 ) -> str:
-    side = clean(
-        bet_side
-    ).upper()
+    side = clean(bet_side).upper()
 
     if (
         market_type in {"moneyline", "spread"}
@@ -479,9 +497,7 @@ def build_day_night(
     raw = clean(value)
 
     if not raw:
-        fail(
-            f"{label} is required"
-        )
+        fail(f"{label} is required")
 
     formats = (
         "%I:%M %p",
@@ -492,10 +508,7 @@ def build_day_night(
 
     for fmt in formats:
         try:
-            parsed = datetime.strptime(
-                raw,
-                fmt,
-            )
+            parsed = datetime.strptime(raw, fmt)
 
             return (
                 "Day"
@@ -628,6 +641,7 @@ def spread_line_bucket(value: Any) -> str:
         if value < 0
         else "positive"
     )
+
     absolute = abs(value)
 
     if absolute < 3:
@@ -666,15 +680,11 @@ def total_bucket(value: Any) -> str:
         return "UNBUCKETED"
 
     start = int(
-        math.floor(
-            value / 5.0
-        )
-        * 5
+        math.floor(value / 5.0) * 5
     )
 
     return (
-        f"{start}_to_"
-        f"{start + 4.9:.1f}"
+        f"{start}_to_{start + 4.9:.1f}"
     )
 
 
@@ -682,10 +692,7 @@ def validate_probability(
     value: Any,
     label: str,
 ) -> float:
-    number = required_float(
-        value,
-        label,
-    )
+    number = required_float(value, label)
 
     if not 0.0 <= number <= 1.0:
         fail(
@@ -700,10 +707,7 @@ def validate_nonnegative_int(
     value: Any,
     label: str,
 ) -> int:
-    number = required_int(
-        value,
-        label,
-    )
+    number = required_int(value, label)
 
     if number < 0:
         fail(
@@ -718,81 +722,44 @@ def validate_market(
     row: pd.Series,
     market_type: str,
     game_id: str,
-) -> tuple[
-    bool,
-    str,
-    float | None,
-]:
-    spec = MARKETS[
-        market_type
-    ]
-
-    prefix = spec[
-        "prefix"
-    ]
+) -> tuple[bool, str, float | None]:
+    spec = MARKETS[market_type]
+    prefix = spec["prefix"]
 
     selected = strict_flag(
-        row.get(
-            f"{prefix}_selected",
-            "",
-        ),
-        (
-            f"game_id={game_id}: "
-            f"{prefix}_selected"
-        ),
+        row.get(f"{prefix}_selected", ""),
+        f"game_id={game_id}: {prefix}_selected",
     )
 
     grade = normalize_grade(
-        row.get(
-            f"{prefix}_grade",
-            "",
-        ),
-        (
-            f"game_id={game_id}: "
-            f"{prefix}_grade"
-        ),
+        row.get(f"{prefix}_grade", ""),
+        f"game_id={game_id}: {prefix}_grade",
     )
 
-    if (
-        selected
-        and grade == "No Bet"
-    ):
+    if selected and grade == "No Bet":
         fail(
             f"game_id={game_id}: selected "
             f"{market_type} bet has grade NO_BET"
         )
 
-    if (
-        not selected
-        and grade != "No Bet"
-    ):
+    if not selected and grade != "No Bet":
         fail(
             f"game_id={game_id}: unselected "
-            f"{market_type} bet has grade "
-            f"{grade!r}"
+            f"{market_type} bet has grade {grade!r}"
         )
 
     line: float | None = None
 
     if not selected:
-        return (
-            selected,
-            grade,
-            line,
-        )
+        return selected, grade, line
 
     selection = clean(
-        row.get(
-            f"{prefix}_selection",
-            "",
-        )
+        row.get(f"{prefix}_selection", "")
     ).upper()
 
     if (
         grade != "Invalid Selection"
-        and selection not in spec[
-            "allowed_sides"
-        ]
+        and selection not in spec["allowed_sides"]
     ):
         fail(
             f"game_id={game_id}: selected "
@@ -802,14 +769,8 @@ def validate_market(
         )
 
     odds = required_float(
-        row.get(
-            f"{prefix}_odds_american",
-            "",
-        ),
-        (
-            f"game_id={game_id}: "
-            f"{prefix}_odds_american"
-        ),
+        row.get(f"{prefix}_odds_american", ""),
+        f"game_id={game_id}: {prefix}_odds_american",
     )
 
     if odds == 0:
@@ -819,25 +780,13 @@ def validate_market(
         )
 
     validate_probability(
-        row.get(
-            f"{prefix}_model_probability",
-            "",
-        ),
-        (
-            f"game_id={game_id}: "
-            f"{prefix}_model_probability"
-        ),
+        row.get(f"{prefix}_model_probability", ""),
+        f"game_id={game_id}: {prefix}_model_probability",
     )
 
     validate_probability(
-        row.get(
-            f"{prefix}_implied_probability",
-            "",
-        ),
-        (
-            f"game_id={game_id}: "
-            f"{prefix}_implied_probability"
-        ),
+        row.get(f"{prefix}_implied_probability", ""),
+        f"game_id={game_id}: {prefix}_implied_probability",
     )
 
     for suffix in (
@@ -847,14 +796,8 @@ def validate_market(
         "kelly",
     ):
         required_float(
-            row.get(
-                f"{prefix}_{suffix}",
-                "",
-            ),
-            (
-                f"game_id={game_id}: "
-                f"{prefix}_{suffix}"
-            ),
+            row.get(f"{prefix}_{suffix}", ""),
+            f"game_id={game_id}: {prefix}_{suffix}",
         )
 
     if spec["line_column"] is not None:
@@ -864,17 +807,12 @@ def validate_market(
         )
 
         if grade == "Invalid Line":
-            line = optional_float(
-                line_raw
-            )
+            line = optional_float(line_raw)
 
         else:
             line = required_float(
                 line_raw,
-                (
-                    f"game_id={game_id}: "
-                    f"{spec['line_column']}"
-                ),
+                f"game_id={game_id}: {spec['line_column']}",
             )
 
     units_raw = row.get(
@@ -885,26 +823,16 @@ def validate_market(
     if grade in SETTLED_GRADES:
         required_float(
             units_raw,
-            (
-                f"game_id={game_id}: "
-                f"{prefix}_profit_units"
-            ),
+            f"game_id={game_id}: {prefix}_profit_units",
         )
 
     elif clean(units_raw):
         required_float(
             units_raw,
-            (
-                f"game_id={game_id}: "
-                f"{prefix}_profit_units"
-            ),
+            f"game_id={game_id}: {prefix}_profit_units",
         )
 
-    return (
-        selected,
-        grade,
-        line,
-    )
+    return selected, grade, line
 
 
 def _validate_graded_row(
@@ -917,9 +845,7 @@ def _validate_graded_row(
     season_type: int,
     totals: dict[str, float | int],
 ) -> None:
-    game_id = row[
-        "game_id"
-    ]
+    game_id = row["game_id"]
 
     row_label = (
         f"{path}: line {row_number} "
@@ -944,14 +870,19 @@ def _validate_graded_row(
     if row_season != season:
         fail(
             f"{row_label}: expected "
-            f"season={season}; found "
-            f"{row_season}"
+            f"season={season}; found {row_season}"
         )
 
-    if row_season_type != season_type:
+    expected_type = expected_week_season_type(
+        season,
+        season_type,
+        row_week,
+    )
+
+    if row_season_type != expected_type:
         fail(
             f"{row_label}: expected "
-            f"season_type={season_type}; "
+            f"season_type={expected_type}; "
             f"found {row_season_type}"
         )
 
@@ -963,12 +894,8 @@ def _validate_graded_row(
         )
 
     if (
-        not clean(
-            row.get("away_team")
-        )
-        or not clean(
-            row.get("home_team")
-        )
+        not clean(row.get("away_team"))
+        or not clean(row.get("home_team"))
     ):
         fail(
             f"{row_label}: away_team and "
@@ -985,60 +912,43 @@ def _validate_graded_row(
     selected_units = 0.0
 
     for market_type in MARKETS:
-        (
-            selected,
-            grade,
-            _,
-        ) = validate_market(
+        selected, grade, _ = validate_market(
             row,
             market_type,
             game_id,
         )
 
-        grades.append(
-            grade
-        )
+        grades.append(grade)
 
         if selected:
             selected_count += 1
 
-            prefix = MARKETS[
-                market_type
-            ][
-                "prefix"
-            ]
+            prefix = MARKETS[market_type]["prefix"]
 
             units = optional_float(
-                row.get(
-                    f"{prefix}_profit_units",
-                    "",
-                )
+                row.get(f"{prefix}_profit_units", "")
             )
 
             if units is not None:
                 selected_units += units
 
     derived = {
-        "selected_bets":
-            selected_count,
-        "graded_bets":
-            sum(
-                grade in SETTLED_GRADES
-                for grade in grades
-            ),
-        "wins":
-            grades.count("Win"),
-        "losses":
-            grades.count("Loss"),
-        "pushes":
-            grades.count("Push"),
-        "voids":
-            grades.count("Void"),
-        "pending_bets":
-            sum(
-                grade in PENDING_GRADES
-                for grade in grades
-            ),
+        "selected_bets": selected_count,
+
+        "graded_bets": sum(
+            grade in SETTLED_GRADES
+            for grade in grades
+        ),
+
+        "wins": grades.count("Win"),
+        "losses": grades.count("Loss"),
+        "pushes": grades.count("Push"),
+        "voids": grades.count("Void"),
+
+        "pending_bets": sum(
+            grade in PENDING_GRADES
+            for grade in grades
+        ),
     }
 
     for column, expected in derived.items():
@@ -1051,19 +961,11 @@ def _validate_graded_row(
             fail(
                 f"{row_label}: grader "
                 f"{column}={actual} does not "
-                "match market grades="
-                f"{expected}"
+                f"match market grades={expected}"
             )
 
-        totals[
-            column
-        ] = (
-            int(
-                totals[
-                    column
-                ]
-            )
-            + actual
+        totals[column] = (
+            int(totals[column]) + actual
         )
 
     grader_units = required_float(
@@ -1071,10 +973,9 @@ def _validate_graded_row(
         f"{row_label}: net_units",
     )
 
-    # grade_picks.py publishes each game's net_units
-    # rounded to six decimal places. Validate against
-    # that published precision, while retaining the
-    # unrounded market-level units for season totals.
+    # Preserve grade_picks.py's published six-decimal
+    # per-game precision and unrounded market units.
+
     expected_game_units = round(
         selected_units,
         6,
@@ -1095,17 +996,10 @@ def _validate_graded_row(
             f"(raw={selected_units})"
         )
 
-    totals[
-        "net_units"
-    ] = (
-        float(
-            totals[
-                "net_units"
-            ]
-        )
+    totals["net_units"] = (
+        float(totals["net_units"])
         + selected_units
     )
-
 
 
 def _validate_graded_rows(
@@ -1139,29 +1033,19 @@ def validate_graded_file(
     season: int,
     season_type: int,
 ) -> dict[str, float | int]:
-    df["game_id"] = df[
-        "game_id"
-    ].map(
+    df["game_id"] = df["game_id"].map(
         normalize_game_id
     )
 
-    if df[
-        "game_id"
-    ].eq(
-        ""
-    ).any():
+    if df["game_id"].eq("").any():
         fail(
             f"{path} contains blank game_id values"
         )
 
-    if df[
-        "game_id"
-    ].duplicated().any():
+    if df["game_id"].duplicated().any():
         examples = (
             df.loc[
-                df[
-                    "game_id"
-                ].duplicated(
+                df["game_id"].duplicated(
                     keep=False
                 ),
                 "game_id",
@@ -1176,10 +1060,7 @@ def validate_graded_file(
             f"game_id values: {examples}"
         )
 
-    totals: dict[
-        str,
-        float | int,
-    ] = {
+    totals: dict[str, float | int] = {
         "selected_bets": 0,
         "graded_bets": 0,
         "wins": 0,
@@ -1206,295 +1087,191 @@ def bet_row(
     row: pd.Series,
     market_type: str,
 ) -> dict[str, Any] | None:
-    spec = MARKETS[
-        market_type
-    ]
-
-    prefix = spec[
-        "prefix"
-    ]
+    spec = MARKETS[market_type]
+    prefix = spec["prefix"]
 
     game_id = normalize_game_id(
-        row.get(
-            "game_id"
-        )
+        row.get("game_id")
     )
 
     selected = strict_flag(
-        row.get(
-            f"{prefix}_selected",
-            "",
-        ),
-        (
-            f"game_id={game_id}: "
-            f"{prefix}_selected"
-        ),
+        row.get(f"{prefix}_selected", ""),
+        f"game_id={game_id}: {prefix}_selected",
     )
 
     if not selected:
         return None
 
     selection = clean(
-        row.get(
-            f"{prefix}_selection",
-            "",
-        )
+        row.get(f"{prefix}_selection", "")
     )
 
     grade = normalize_grade(
-        row.get(
-            f"{prefix}_grade",
-            "",
-        ),
-        (
-            f"game_id={game_id}: "
-            f"{prefix}_grade"
-        ),
+        row.get(f"{prefix}_grade", ""),
+        f"game_id={game_id}: {prefix}_grade",
     )
 
     line: float | None = None
 
     if spec["line_column"] is not None:
         line = optional_float(
-            row.get(
-                spec["line_column"],
-                "",
-            )
+            row.get(spec["line_column"], "")
         )
 
     model_prob = required_float(
-        row.get(
-            f"{prefix}_model_probability",
-            "",
-        ),
-        (
-            f"game_id={game_id}: "
-            f"{prefix}_model_probability"
-        ),
+        row.get(f"{prefix}_model_probability", ""),
+        f"game_id={game_id}: {prefix}_model_probability",
     )
 
     implied_prob = required_float(
-        row.get(
-            f"{prefix}_implied_probability",
-            "",
-        ),
-        (
-            f"game_id={game_id}: "
-            f"{prefix}_implied_probability"
-        ),
+        row.get(f"{prefix}_implied_probability", ""),
+        f"game_id={game_id}: {prefix}_implied_probability",
     )
 
     odds = required_float(
-        row.get(
-            f"{prefix}_odds_american",
-            "",
-        ),
-        (
-            f"game_id={game_id}: "
-            f"{prefix}_odds_american"
-        ),
+        row.get(f"{prefix}_odds_american", ""),
+        f"game_id={game_id}: {prefix}_odds_american",
     )
 
     edge = required_float(
-        row.get(
-            f"{prefix}_edge",
-            "",
-        ),
-        (
-            f"game_id={game_id}: "
-            f"{prefix}_edge"
-        ),
+        row.get(f"{prefix}_edge", ""),
+        f"game_id={game_id}: {prefix}_edge",
     )
 
     ev = required_float(
-        row.get(
-            f"{prefix}_ev",
-            "",
-        ),
-        (
-            f"game_id={game_id}: "
-            f"{prefix}_ev"
-        ),
+        row.get(f"{prefix}_ev", ""),
+        f"game_id={game_id}: {prefix}_ev",
     )
 
     full_kelly = required_float(
-        row.get(
-            f"{prefix}_full_kelly",
-            "",
-        ),
-        (
-            f"game_id={game_id}: "
-            f"{prefix}_full_kelly"
-        ),
+        row.get(f"{prefix}_full_kelly", ""),
+        f"game_id={game_id}: {prefix}_full_kelly",
     )
 
     kelly = required_float(
-        row.get(
-            f"{prefix}_kelly",
-            "",
-        ),
-        (
-            f"game_id={game_id}: "
-            f"{prefix}_kelly"
-        ),
+        row.get(f"{prefix}_kelly", ""),
+        f"game_id={game_id}: {prefix}_kelly",
     )
 
     output = {
-        "season":
-            required_int(
-                row.get("season"),
-                f"game_id={game_id}: season",
-            ),
-        "season_type":
-            required_int(
-                row.get("season_type"),
-                (
-                    f"game_id={game_id}: "
-                    "season_type"
-                ),
-            ),
-        "week":
-            required_int(
-                row.get("week"),
-                f"game_id={game_id}: week",
-            ),
-        "game_id":
-            game_id,
-        "game_date":
-            clean(
-                row.get("game_date")
-            ),
-        "game_time":
-            clean(
-                row.get("game_time")
-            ),
-        "away_team":
-            clean(
-                row.get("away_team")
-            ),
-        "home_team":
-            clean(
-                row.get("home_team")
-            ),
-        "market_type":
+        "season": required_int(
+            row.get("season"),
+            f"game_id={game_id}: season",
+        ),
+
+        "season_type": required_int(
+            row.get("season_type"),
+            f"game_id={game_id}: season_type",
+        ),
+
+        "week": required_int(
+            row.get("week"),
+            f"game_id={game_id}: week",
+        ),
+
+        "game_id": game_id,
+
+        "game_date": clean(row.get("game_date")),
+        "game_time": clean(row.get("game_time")),
+        "away_team": clean(row.get("away_team")),
+        "home_team": clean(row.get("home_team")),
+
+        "market_type": market_type,
+        "bet_side": selection.lower(),
+
+        "side_group": build_side_group(
             market_type,
-        "bet_side":
-            selection.lower(),
-        "side_group":
-            build_side_group(
-                market_type,
-                selection,
-            ),
-        "line":
-            line,
-        "odds_american":
-            odds,
-        "model_prob":
-            model_prob,
-        "implied_prob":
-            implied_prob,
-        "edge":
-            edge,
-        "ev":
-            ev,
-        "full_kelly":
-            full_kelly,
-        "kelly":
-            kelly,
-        "selection_reason":
-            clean(
-                row.get(
-                    f"{prefix}_selection_reason",
-                    "",
+            selection,
+        ),
+
+        "line": line,
+        "odds_american": odds,
+        "model_prob": model_prob,
+        "implied_prob": implied_prob,
+        "edge": edge,
+        "ev": ev,
+        "full_kelly": full_kelly,
+        "kelly": kelly,
+
+        "selection_reason": clean(
+            row.get(f"{prefix}_selection_reason", "")
+        ),
+
+        "bet_result": grade,
+
+        "bet_units": optional_float(
+            row.get(f"{prefix}_profit_units", "")
+        ),
+
+        "final_status": clean(
+            row.get("final_status")
+        ),
+
+        "final_completed": int(
+            strict_flag(
+                row.get("final_completed"),
+                f"game_id={game_id}: final_completed",
+            )
+        ),
+
+        "final_away_score": optional_float(
+            row.get("final_away_score")
+        ),
+
+        "final_home_score": optional_float(
+            row.get("final_home_score")
+        ),
+
+        "final_total": optional_float(
+            row.get("final_total")
+        ),
+
+        "final_home_margin": optional_float(
+            row.get("final_home_margin")
+        ),
+
+        "week_label": (
+            "Week "
+            + str(
+                required_int(
+                    row.get("week"),
+                    f"game_id={game_id}: week",
                 )
-            ),
-        "bet_result":
-            grade,
-        "bet_units":
-            optional_float(
-                row.get(
-                    f"{prefix}_profit_units",
-                    "",
-                )
-            ),
-        "final_status":
-            clean(
-                row.get("final_status")
-            ),
-        "final_completed":
-            int(
-                strict_flag(
-                    row.get("final_completed"),
-                    (
-                        f"game_id={game_id}: "
-                        "final_completed"
-                    ),
-                )
-            ),
-        "final_away_score":
-            optional_float(
-                row.get("final_away_score")
-            ),
-        "final_home_score":
-            optional_float(
-                row.get("final_home_score")
-            ),
-        "final_total":
-            optional_float(
-                row.get("final_total")
-            ),
-        "final_home_margin":
-            optional_float(
-                row.get("final_home_margin")
-            ),
-        "week_label":
-            (
-                "Week "
-                + str(
-                    required_int(
-                        row.get("week"),
-                        f"game_id={game_id}: week",
-                    )
-                )
-            ),
-        "day_night":
-            build_day_night(
-                clean(
-                    row.get("game_time")
-                ),
-                (
-                    f"game_id={game_id}: "
-                    "game_time"
-                ),
-            ),
-        "ev_bucket":
-            ev_bucket(ev),
-        "odds_bucket":
-            odds_bucket(odds),
-        "kelly_bucket":
-            kelly_bucket(kelly),
+            )
+        ),
+
+        "day_night": build_day_night(
+            clean(row.get("game_time")),
+            f"game_id={game_id}: game_time",
+        ),
+
+        "ev_bucket": ev_bucket(ev),
+        "odds_bucket": odds_bucket(odds),
+        "kelly_bucket": kelly_bucket(kelly),
+
         "model_prob_bucket":
             model_prob_bucket(model_prob),
+
         "win_prob_bucket":
             model_prob_bucket(model_prob),
-        "spread_line_bucket":
-            (
-                spread_line_bucket(line)
-                if market_type == "spread"
-                else "UNBUCKETED"
-            ),
-        "spread_role":
-            (
-                spread_role(line)
-                if market_type == "spread"
-                else "UNBUCKETED"
-            ),
-        "total_bucket":
-            (
-                total_bucket(line)
-                if market_type == "total"
-                else "UNBUCKETED"
-            ),
+
+        "spread_line_bucket": (
+            spread_line_bucket(line)
+            if market_type == "spread"
+            else "UNBUCKETED"
+        ),
+
+        "spread_role": (
+            spread_role(line)
+            if market_type == "spread"
+            else "UNBUCKETED"
+        ),
+
+        "total_bucket": (
+            total_bucket(line)
+            if market_type == "total"
+            else "UNBUCKETED"
+        ),
     }
 
     return output
@@ -1515,64 +1292,34 @@ def ledger_totals(
             "net_units": 0.0,
         }
 
-    results = work[
-        "bet_result"
-    ]
+    results = work["bet_result"]
 
     units = pd.to_numeric(
-        work[
-            "bet_units"
-        ],
+        work["bet_units"],
         errors="coerce",
     ).dropna()
 
     return {
-        "selected_bets":
-            len(work),
-        "graded_bets":
-            int(
-                results.isin(
-                    SETTLED_GRADES
-                ).sum()
-            ),
-        "wins":
-            int(
-                results.eq(
-                    "Win"
-                ).sum()
-            ),
-        "losses":
-            int(
-                results.eq(
-                    "Loss"
-                ).sum()
-            ),
-        "pushes":
-            int(
-                results.eq(
-                    "Push"
-                ).sum()
-            ),
-        "voids":
-            int(
-                results.eq(
-                    "Void"
-                ).sum()
-            ),
-        "pending_bets":
-            int(
-                results.isin(
-                    PENDING_GRADES
-                ).sum()
-            ),
-        "net_units":
-            (
-                float(
-                    units.sum()
-                )
-                if not units.empty
-                else 0.0
-            ),
+        "selected_bets": len(work),
+
+        "graded_bets": int(
+            results.isin(SETTLED_GRADES).sum()
+        ),
+
+        "wins": int(results.eq("Win").sum()),
+        "losses": int(results.eq("Loss").sum()),
+        "pushes": int(results.eq("Push").sum()),
+        "voids": int(results.eq("Void").sum()),
+
+        "pending_bets": int(
+            results.isin(PENDING_GRADES).sum()
+        ),
+
+        "net_units": (
+            float(units.sum())
+            if not units.empty
+            else 0.0
+        ),
     }
 
 
@@ -1582,12 +1329,9 @@ def validate_ledger(
     season_type: int,
     expected_totals: dict[str, float | int],
 ) -> None:
-    if list(
-        work.columns
-    ) != WORK_COLUMNS:
+    if list(work.columns) != WORK_COLUMNS:
         fail(
-            "Generated work_cfb.csv "
-            "columns changed"
+            "Generated work_cfb.csv columns changed"
         )
 
     if not work.empty:
@@ -1596,65 +1340,49 @@ def validate_ledger(
             "season_type",
             "week",
         ):
-            if work[
-                column
-            ].isna().any():
+            if work[column].isna().any():
                 fail(
                     "Generated ledger contains "
                     f"blank {column}"
                 )
 
         if set(
-            work[
-                "season"
-            ].astype(
-                int
-            ).tolist()
-        ) != {
-            season
-        }:
+            work["season"].astype(int).tolist()
+        ) != {season}:
             fail(
                 "Generated ledger contains "
                 "season values other than "
                 f"{season}"
             )
 
-        if set(
-            work[
-                "season_type"
-            ].astype(
-                int
-            ).tolist()
-        ) != {
-            season_type
-        }:
-            fail(
-                "Generated ledger contains "
-                "season_type values other than "
-                f"{season_type}"
+        for row_type, row_week in (
+            work[["season_type", "week"]]
+            .astype(int)
+            .drop_duplicates()
+            .itertuples(index=False, name=None)
+        ):
+            expected_type = expected_week_season_type(
+                season,
+                season_type,
+                row_week,
             )
 
-        if work[
-            "game_id"
-        ].map(
-            clean
-        ).eq(
-            ""
-        ).any():
+            if row_type != expected_type:
+                fail(
+                    "Generated ledger: wrong season_type "
+                    f"for week {row_week}: "
+                    f"expected={expected_type}, "
+                    f"found={row_type}"
+                )
+
+        if work["game_id"].map(clean).eq("").any():
             fail(
-                "Generated ledger contains "
-                "blank game_id"
+                "Generated ledger contains blank game_id"
             )
 
         if not set(
-            work[
-                "market_type"
-            ]
-        ).issubset(
-            set(
-                MARKETS
-            )
-        ):
+            work["market_type"]
+        ).issubset(set(MARKETS)):
             fail(
                 "Generated ledger contains "
                 "unsupported market_type"
@@ -1667,30 +1395,22 @@ def validate_ledger(
             "market_type",
         ]
 
-        if work.duplicated(
-            duplicate_key
-        ).any():
+        if work.duplicated(duplicate_key).any():
             examples = work.loc[
                 work.duplicated(
                     duplicate_key,
                     keep=False,
                 ),
                 duplicate_key,
-            ].head(
-                10
-            )
+            ].head(10)
 
             fail(
                 "Duplicate selected market "
                 "rows detected:\n"
-                + examples.to_string(
-                    index=False
-                )
+                + examples.to_string(index=False)
             )
 
-    actual_totals = ledger_totals(
-        work
-    )
+    actual_totals = ledger_totals(work)
 
     for column in (
         "selected_bets",
@@ -1702,16 +1422,8 @@ def validate_ledger(
         "pending_bets",
     ):
         if (
-            int(
-                actual_totals[
-                    column
-                ]
-            )
-            != int(
-                expected_totals[
-                    column
-                ]
-            )
+            int(actual_totals[column])
+            != int(expected_totals[column])
         ):
             fail(
                 f"Ledger {column}="
@@ -1721,16 +1433,8 @@ def validate_ledger(
             )
 
     if not math.isclose(
-        float(
-            actual_totals[
-                "net_units"
-            ]
-        ),
-        float(
-            expected_totals[
-                "net_units"
-            ]
-        ),
+        float(actual_totals["net_units"]),
+        float(expected_totals["net_units"]),
         rel_tol=0.0,
         abs_tol=1e-6,
     ):
@@ -1755,12 +1459,14 @@ def publish_csv(
     )
 
     temporary = output_file.with_name(
-        f".{output_file.name}."
-        f"{uuid.uuid4().hex}.tmp"
+        f".{output_file.name}.{uuid.uuid4().hex}.tmp"
     )
 
     try:
-        serialized = stage_dataframe_csv(temporary, work)
+        serialized = stage_dataframe_csv(
+            temporary,
+            work,
+        )
 
         require_columns(
             serialized,
@@ -1776,11 +1482,7 @@ def publish_csv(
             "week",
         ):
             if not typed.empty:
-                typed[
-                    column
-                ] = typed[
-                    column
-                ].map(
+                typed[column] = typed[column].map(
                     lambda value, c=column: (
                         required_int(
                             value,
@@ -1790,12 +1492,8 @@ def publish_csv(
                 )
 
         if not typed.empty:
-            typed[
-                "bet_units"
-            ] = typed[
-                "bet_units"
-            ].map(
-                optional_float
+            typed["bet_units"] = (
+                typed["bet_units"].map(optional_float)
             )
 
         validate_ledger(
@@ -1820,9 +1518,7 @@ def publish_csv(
         return modified
 
     finally:
-        temporary.unlink(
-            missing_ok=True
-        )
+        temporary.unlink(missing_ok=True)
 
 
 def build_work_file(
@@ -1832,9 +1528,7 @@ def build_work_file(
     season_type: int,
     report: PipelineReporter,
 ) -> pd.DataFrame:
-    files = discover_files(
-        graded_dir
-    )
+    files = discover_files(graded_dir)
 
     if not files:
         fail(
@@ -1842,16 +1536,11 @@ def build_work_file(
             f"files found in {graded_dir}"
         )
 
-    rows: list[
-        dict[str, Any]
-    ] = []
+    rows: list[dict[str, Any]] = []
 
     source_games = 0
 
-    expected_totals: dict[
-        str,
-        float | int,
-    ] = {
+    expected_totals: dict[str, float | int] = {
         "selected_bets": 0,
         "graded_bets": 0,
         "wins": 0,
@@ -1865,13 +1554,9 @@ def build_work_file(
     weeks: list[int] = []
 
     for filename_week, path in files:
-        report.add_input(
-            path
-        )
+        report.add_input(path)
 
-        df = read_graded_file(
-            path
-        )
+        df = read_graded_file(path)
 
         file_totals = validate_graded_file(
             df,
@@ -1881,45 +1566,21 @@ def build_work_file(
             season_type,
         )
 
-        weeks.append(
-            filename_week
-        )
+        weeks.append(filename_week)
 
-        source_games += len(
-            df
-        )
+        source_games += len(df)
 
         for key in expected_totals:
             if key == "net_units":
-                expected_totals[
-                    key
-                ] = (
-                    float(
-                        expected_totals[
-                            key
-                        ]
-                    )
-                    + float(
-                        file_totals[
-                            key
-                        ]
-                    )
+                expected_totals[key] = (
+                    float(expected_totals[key])
+                    + float(file_totals[key])
                 )
 
             else:
-                expected_totals[
-                    key
-                ] = (
-                    int(
-                        expected_totals[
-                            key
-                        ]
-                    )
-                    + int(
-                        file_totals[
-                            key
-                        ]
-                    )
+                expected_totals[key] = (
+                    int(expected_totals[key])
+                    + int(file_totals[key])
                 )
 
         for _, game in df.iterrows():
@@ -1930,9 +1591,7 @@ def build_work_file(
                 )
 
                 if item is not None:
-                    rows.append(
-                        item
-                    )
+                    rows.append(item)
 
     work = pd.DataFrame(
         rows,
@@ -1950,9 +1609,7 @@ def build_work_file(
                 "market_type",
             ],
             kind="stable",
-        ).reset_index(
-            drop=True
-        )
+        ).reset_index(drop=True)
 
     validate_ledger(
         work,
@@ -1970,21 +1627,17 @@ def build_work_file(
     )
 
     result_counts = (
-        work[
-            "bet_result"
-        ].value_counts(
-            dropna=False
-        ).to_dict()
+        work["bet_result"]
+        .value_counts(dropna=False)
+        .to_dict()
         if not work.empty
         else {}
     )
 
     market_counts = (
-        work[
-            "market_type"
-        ].value_counts(
-            dropna=False
-        ).to_dict()
+        work["market_type"]
+        .value_counts(dropna=False)
+        .to_dict()
         if not work.empty
         else {}
     )
@@ -1994,42 +1647,20 @@ def build_work_file(
         rows_out=len(work),
     )
 
-    report.update_details(
-        {
-            "script_version":
-                SCRIPT_VERSION,
-            "graded_dir":
-                str(
-                    graded_dir
-                ),
-            "output_file":
-                str(
-                    output_file
-                ),
-            "season_type":
-                season_type,
-            "source_files":
-                len(
-                    files
-                ),
-            "source_games":
-                source_games,
-            "weeks":
-                weeks,
-            "selected_bets":
-                len(
-                    work
-                ),
-            "market_counts":
-                market_counts,
-            "result_counts":
-                result_counts,
-            "grader_totals":
-                expected_totals,
-            "output_modified":
-                output_modified,
-        }
-    )
+    report.update_details({
+        "script_version": SCRIPT_VERSION,
+        "graded_dir": str(graded_dir),
+        "output_file": str(output_file),
+        "season_type": season_type,
+        "source_files": len(files),
+        "source_games": source_games,
+        "weeks": weeks,
+        "selected_bets": len(work),
+        "market_counts": market_counts,
+        "result_counts": result_counts,
+        "grader_totals": expected_totals,
+        "output_modified": output_modified,
+    })
 
     print(
         "CFB analyze complete: "
@@ -2050,8 +1681,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
             "Convert graded CFB game rows "
-            "into a validated one-row-per-bet "
-            "ledger."
+            "into a validated one-row-per-bet ledger."
         )
     )
 
@@ -2102,28 +1732,16 @@ def main() -> int:
         season=args.season,
         week=None,
         extra_context={
-            "script_version":
-                SCRIPT_VERSION,
-            "output_scope":
-                "grading_analysis_ledger",
+            "script_version": SCRIPT_VERSION,
+            "output_scope": "grading_analysis_ledger",
         },
     ) as report:
-        report.add_input(
-            CURRENT_WEEK_CONFIG
-        )
+        report.add_input(CURRENT_WEEK_CONFIG)
+        report.add_output(args.output.resolve())
 
-        report.add_output(
-            args.output.resolve()
-        )
+        config = load_config(CURRENT_WEEK_CONFIG)
 
-        config = load_config(
-            CURRENT_WEEK_CONFIG
-        )
-
-        (
-            season,
-            season_type,
-        ) = resolve_target(
+        season, season_type = resolve_target(
             config,
             args.season,
             args.season_type,
@@ -2131,12 +1749,9 @@ def main() -> int:
 
         report.season = season
 
-        report.update_details(
-            {
-                "season_type":
-                    season_type,
-            }
-        )
+        report.update_details({
+            "season_type": season_type,
+        })
 
         build_work_file(
             graded_dir=(
@@ -2154,6 +1769,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(
-        main()
-    )
+    raise SystemExit(main())

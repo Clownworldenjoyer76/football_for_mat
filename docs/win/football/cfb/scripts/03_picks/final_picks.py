@@ -51,7 +51,7 @@ CURRENT_WEEK_CONFIG = (
 )
 
 SCRIPT_VERSION = (
-    "cfb-final-picks-v2-hardened-2026-09-16"
+    "cfb-final-picks-v3-continuous-weeks-2026-12-14"
 )
 
 PICKS_FILE_RE = re.compile(
@@ -60,14 +60,12 @@ PICKS_FILE_RE = re.compile(
 )
 
 if str(SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(
-        0,
-        str(SCRIPTS_DIR),
-    )
+    sys.path.insert(0, str(SCRIPTS_DIR))
 
 from pipeline_reporter import PipelineReporter
 from pipeline_shared import (
     clean_text as clean,
+    expected_week_season_type,
     stage_dataframe_csv,
     validate_game_ids as validate_ids,
     weekly_schedule_path,
@@ -113,25 +111,14 @@ SCHEDULE_COLUMNS = [
 ]
 
 
-def fail(
-    message: str,
-) -> NoReturn:
-    raise RuntimeError(
-        message
-    )
+def fail(message: str) -> NoReturn:
+    raise RuntimeError(message)
 
 
-def normalize_game_id(
-    value: Any,
-) -> str:
-    text = clean(
-        value
-    )
+def normalize_game_id(value: Any) -> str:
+    text = clean(value)
 
-    if re.fullmatch(
-        r"\d+\.0",
-        text,
-    ):
+    if re.fullmatch(r"\d+\.0", text):
         return text[:-2]
 
     return text
@@ -141,35 +128,22 @@ def parse_number(
     value: Any,
     label: str,
 ) -> float:
-    text = clean(
-        value
-    )
+    text = clean(value)
 
     if not text:
-        fail(
-            f"{label} is required"
-        )
+        fail(f"{label} is required")
 
     try:
-        result = float(
-            text
-        )
+        result = float(text)
 
-    except (
-        TypeError,
-        ValueError,
-    ) as exc:
+    except (TypeError, ValueError) as exc:
         raise RuntimeError(
-            f"{label} must be numeric; "
-            f"found {value!r}"
+            f"{label} must be numeric; found {value!r}"
         ) from exc
 
-    if not math.isfinite(
-        result
-    ):
+    if not math.isfinite(result):
         fail(
-            f"{label} must be finite; "
-            f"found {value!r}"
+            f"{label} must be finite; found {value!r}"
         )
 
     return result
@@ -179,45 +153,29 @@ def parse_integer(
     value: Any,
     label: str,
 ) -> int:
-    result = parse_number(
-        value,
-        label,
-    )
+    result = parse_number(value, label)
 
     if not result.is_integer():
         fail(
-            f"{label} must be an integer; "
-            f"found {value!r}"
+            f"{label} must be an integer; found {value!r}"
         )
 
-    return int(
-        result
-    )
+    return int(result)
 
 
 def selection_flag(
     value: Any,
     label: str,
 ) -> bool:
-    text = clean(
-        value
-    ).casefold()
+    text = clean(value).casefold()
 
     if text in {
-        "1",
-        "1.0",
-        "true",
-        "yes",
-        "y",
+        "1", "1.0", "true", "yes", "y"
     }:
         return True
 
     if text in {
-        "0",
-        "0.0",
-        "false",
-        "no",
-        "n",
+        "0", "0.0", "false", "no", "n"
     }:
         return False
 
@@ -240,31 +198,20 @@ def require_columns(
 
     if missing:
         fail(
-            f"{label}: missing required columns: "
-            f"{missing}"
+            f"{label}: missing required columns: {missing}"
         )
 
 
-def load_config(
-    path: Path,
-) -> dict[str, Any]:
+def load_config(path: Path) -> dict[str, Any]:
     if not path.is_file():
         fail(
             f"Missing current-week config: {path}"
         )
 
-    with path.open(
-        "r",
-        encoding="utf-8",
-    ) as handle:
-        data = yaml.safe_load(
-            handle
-        )
+    with path.open("r", encoding="utf-8") as handle:
+        data = yaml.safe_load(handle)
 
-    if not isinstance(
-        data,
-        dict,
-    ):
+    if not isinstance(data, dict):
         fail(
             "current_week.yaml must contain "
             "a YAML mapping"
@@ -278,9 +225,7 @@ def load_csv(
     label: str,
 ) -> pd.DataFrame:
     if not path.is_file():
-        fail(
-            f"Missing {label}: {path}"
-        )
+        fail(f"Missing {label}: {path}")
 
     df = pd.read_csv(
         path,
@@ -293,8 +238,7 @@ def load_csv(
 
     if df.empty:
         fail(
-            f"{label} contains no data rows: "
-            f"{path}"
+            f"{label} contains no data rows: {path}"
         )
 
     return df
@@ -303,60 +247,49 @@ def load_csv(
 def resolve_target(
     config: dict[str, Any],
     week_override: int | None,
-) -> tuple[
-    int,
-    int,
-    int,
-]:
+) -> tuple[int, int, int]:
     season = parse_integer(
-        config.get(
-            "season"
-        ),
+        config.get("season"),
         "current_week.season",
     )
 
     season_type = parse_integer(
-        config.get(
-            "season_type"
-        ),
+        config.get("season_type"),
         "current_week.season_type",
     )
 
     configured_week = parse_integer(
-        config.get(
-            "week"
-        ),
+        config.get("week"),
         "current_week.week",
     )
 
     week = (
-        int(
-            week_override
-        )
+        int(week_override)
         if week_override is not None
         else configured_week
     )
 
     if season < 1900:
-        fail(
-            f"Invalid season: {season}"
-        )
+        fail(f"Invalid season: {season}")
 
     if season_type <= 0:
-        fail(
-            f"Invalid season_type: {season_type}"
-        )
+        fail(f"Invalid season_type: {season_type}")
 
     if week <= 0:
-        fail(
-            f"Invalid week: {week}"
+        fail(f"Invalid week: {week}")
+
+    if (
+        season_type == 3
+        and week_override is not None
+        and week != configured_week
+    ):
+        season_type = expected_week_season_type(
+            season,
+            season_type,
+            week,
         )
 
-    return (
-        season,
-        season_type,
-        week,
-    )
+    return season, season_type, week
 
 
 def validate_target_values(
@@ -371,9 +304,7 @@ def validate_target_values(
             value,
             f"{label}: season",
         )
-        for value in df[
-            "season"
-        ]
+        for value in df["season"]
     }
 
     season_types = {
@@ -381,9 +312,7 @@ def validate_target_values(
             value,
             f"{label}: season_type",
         )
-        for value in df[
-            "season_type"
-        ]
+        for value in df["season_type"]
     }
 
     weeks = {
@@ -391,31 +320,22 @@ def validate_target_values(
             value,
             f"{label}: week",
         )
-        for value in df[
-            "week"
-        ]
+        for value in df["week"]
     }
 
-    if seasons != {
-        season
-    }:
+    if seasons != {season}:
         fail(
             f"{label}: expected season={season}; "
             f"found {sorted(seasons)}"
         )
 
-    if season_types != {
-        season_type
-    }:
+    if season_types != {season_type}:
         fail(
-            f"{label}: expected season_type="
-            f"{season_type}; "
+            f"{label}: expected season_type={season_type}; "
             f"found {sorted(season_types)}"
         )
 
-    if weeks != {
-        week
-    }:
+    if weeks != {week}:
         fail(
             f"{label}: expected week={week}; "
             f"found {sorted(weeks)}"
@@ -430,10 +350,7 @@ def validate_selected_wagers(
             "ml",
             "ml_selected",
             "ml_selection",
-            {
-                "HOME",
-                "AWAY",
-            },
+            {"HOME", "AWAY"},
             "ml_odds_american",
             "ml_model_probability",
             None,
@@ -442,10 +359,7 @@ def validate_selected_wagers(
             "spread",
             "spread_selected",
             "spread_selection",
-            {
-                "HOME",
-                "AWAY",
-            },
+            {"HOME", "AWAY"},
             "spread_odds_american",
             "spread_model_probability",
             "spread_line",
@@ -454,10 +368,7 @@ def validate_selected_wagers(
             "total",
             "total_selected",
             "total_selection",
-            {
-                "OVER",
-                "UNDER",
-            },
+            {"OVER", "UNDER"},
             "total_odds_american",
             "total_model_probability",
             "total_line",
@@ -471,11 +382,7 @@ def validate_selected_wagers(
     }
 
     for _, row in df.iterrows():
-        game_id = normalize_game_id(
-            row[
-                "game_id"
-            ]
-        )
+        game_id = normalize_game_id(row["game_id"])
 
         for (
             market,
@@ -487,22 +394,15 @@ def validate_selected_wagers(
             line_column,
         ) in specs:
             selected = selection_flag(
-                row[
-                    selected_column
-                ],
-                (
-                    f"game_id={game_id}: "
-                    f"{selected_column}"
-                ),
+                row[selected_column],
+                f"game_id={game_id}: {selected_column}",
             )
 
             if not selected:
                 continue
 
             side = clean(
-                row[
-                    selection_column
-                ]
+                row[selection_column]
             ).upper()
 
             if side not in allowed:
@@ -514,37 +414,22 @@ def validate_selected_wagers(
                 )
 
             odds = parse_number(
-                row[
-                    odds_column
-                ],
-                (
-                    f"game_id={game_id}: "
-                    f"{odds_column}"
-                ),
+                row[odds_column],
+                f"game_id={game_id}: {odds_column}",
             )
 
             if odds == 0:
                 fail(
                     f"game_id={game_id}: "
-                    f"selected {market} odds "
-                    "cannot be zero"
+                    f"selected {market} odds cannot be zero"
                 )
 
             probability = parse_number(
-                row[
-                    probability_column
-                ],
-                (
-                    f"game_id={game_id}: "
-                    f"{probability_column}"
-                ),
+                row[probability_column],
+                f"game_id={game_id}: {probability_column}",
             )
 
-            if not (
-                0.0
-                <= probability
-                <= 1.0
-            ):
+            if not 0.0 <= probability <= 1.0:
                 fail(
                     f"game_id={game_id}: "
                     f"selected {market} probability "
@@ -553,18 +438,11 @@ def validate_selected_wagers(
 
             if line_column is not None:
                 parse_number(
-                    row[
-                        line_column
-                    ],
-                    (
-                        f"game_id={game_id}: "
-                        f"{line_column}"
-                    ),
+                    row[line_column],
+                    f"game_id={game_id}: {line_column}",
                 )
 
-            counts[
-                f"{market}_selected_bets"
-            ] += 1
+            counts[f"{market}_selected_bets"] += 1
 
     return counts
 
@@ -579,26 +457,17 @@ def validate_source(
     require_columns(
         source,
         REQUIRED_INPUT_COLUMNS,
-        str(
-            path
-        ),
+        str(path),
     )
 
-    match = PICKS_FILE_RE.fullmatch(
-        path.name
-    )
+    match = PICKS_FILE_RE.fullmatch(path.name)
 
     if match is None:
         fail(
-            f"Unexpected picks filename: "
-            f"{path.name}"
+            f"Unexpected picks filename: {path.name}"
         )
 
-    if int(
-        match.group(
-            1
-        )
-    ) != week:
+    if int(match.group(1)) != week:
         fail(
             f"{path}: filename week does "
             f"not match target week={week}"
@@ -606,48 +475,28 @@ def validate_source(
 
     validate_ids(
         source,
-        str(
-            path
-        ),
+        str(path),
     )
 
     validate_target_values(
         source,
-        str(
-            path
-        ),
+        str(path),
         season,
         season_type,
         week,
     )
 
-    for column in (
-        "away_team",
-        "home_team",
-    ):
-        blank = source[
-            column
-        ].map(
-            clean
-        ).eq(
-            ""
-        )
+    for column in ("away_team", "home_team"):
+        blank = source[column].map(clean).eq("")
 
         if blank.any():
             examples = (
                 source.loc[
                     blank,
-                    [
-                        "game_id",
-                        column,
-                    ],
+                    ["game_id", column],
                 ]
-                .head(
-                    10
-                )
-                .to_dict(
-                    "records"
-                )
+                .head(10)
+                .to_dict("records")
             )
 
             fail(
@@ -655,9 +504,7 @@ def validate_source(
                 f"examples={examples}"
             )
 
-    return validate_selected_wagers(
-        source
-    )
+    return validate_selected_wagers(source)
 
 
 def validate_schedule_alignment(
@@ -671,54 +518,29 @@ def validate_schedule_alignment(
     require_columns(
         schedule,
         SCHEDULE_COLUMNS,
-        str(
-            path
-        ),
+        str(path),
     )
 
     validate_ids(
         schedule,
-        str(
-            path
-        ),
+        str(path),
     )
 
     validate_target_values(
         schedule,
-        str(
-            path
-        ),
+        str(path),
         season,
         season_type,
         week,
     )
 
-    source_ids = set(
-        source[
-            "game_id"
-        ]
-    )
+    source_ids = set(source["game_id"])
+    schedule_ids = set(schedule["game_id"])
 
-    schedule_ids = set(
-        schedule[
-            "game_id"
-        ]
-    )
+    missing = sorted(schedule_ids - source_ids)
+    unexpected = sorted(source_ids - schedule_ids)
 
-    missing = sorted(
-        schedule_ids
-        - source_ids
-    )
-
-    unexpected = sorted(
-        source_ids
-        - schedule_ids
-    )
-
-    if (
-        missing
-        or unexpected
-    ):
+    if missing or unexpected:
         fail(
             "Picks input game coverage does "
             "not match the weekly schedule; "
@@ -733,64 +555,29 @@ def validate_schedule_alignment(
         drop=False,
     )
 
-    mismatches: list[
-        dict[
-            str,
-            str,
-        ]
-    ] = []
+    mismatches: list[dict[str, str]] = []
 
     for _, row in source.iterrows():
-        game_id = row[
-            "game_id"
-        ]
+        game_id = row["game_id"]
+        scheduled = lookup.loc[game_id]
 
-        scheduled = lookup.loc[
-            game_id
-        ]
+        source_away = clean(row["away_team"])
+        source_home = clean(row["home_team"])
 
-        source_away = clean(
-            row[
-                "away_team"
-            ]
-        )
-
-        source_home = clean(
-            row[
-                "home_team"
-            ]
-        )
-
-        schedule_away = clean(
-            scheduled[
-                "away_team"
-            ]
-        )
-
-        schedule_home = clean(
-            scheduled[
-                "home_team"
-            ]
-        )
+        schedule_away = clean(scheduled["away_team"])
+        schedule_home = clean(scheduled["home_team"])
 
         if (
             source_away != schedule_away
             or source_home != schedule_home
         ):
-            mismatches.append(
-                {
-                    "game_id":
-                        game_id,
-                    "source_away":
-                        source_away,
-                    "schedule_away":
-                        schedule_away,
-                    "source_home":
-                        source_home,
-                    "schedule_home":
-                        schedule_home,
-                }
-            )
+            mismatches.append({
+                "game_id": game_id,
+                "source_away": source_away,
+                "schedule_away": schedule_away,
+                "source_home": source_home,
+                "schedule_home": schedule_home,
+            })
 
     if mismatches:
         fail(
@@ -804,9 +591,7 @@ def validate_schedule_alignment(
 def build_selected_mask(
     source: pd.DataFrame,
 ) -> pd.Series:
-    masks: list[
-        pd.Series
-    ] = []
+    masks: list[pd.Series] = []
 
     for column in (
         "ml_selected",
@@ -816,21 +601,11 @@ def build_selected_mask(
         values = [
             selection_flag(
                 value,
-                (
-                    f"game_id={game_id}: "
-                    f"{column}"
-                ),
+                f"game_id={game_id}: {column}",
             )
-            for (
-                value,
-                game_id,
-            ) in zip(
-                source[
-                    column
-                ],
-                source[
-                    "game_id"
-                ],
+            for value, game_id in zip(
+                source[column],
+                source["game_id"],
                 strict=True,
             )
         ]
@@ -842,53 +617,28 @@ def build_selected_mask(
             )
         )
 
-    return (
-        masks[
-            0
-        ]
-        | masks[
-            1
-        ]
-        | masks[
-            2
-        ]
-    )
+    return masks[0] | masks[1] | masks[2]
 
 
 def build_output(
     source: pd.DataFrame,
 ) -> pd.DataFrame:
-    mask = build_selected_mask(
-        source
-    )
+    mask = build_selected_mask(source)
 
     return (
-        source.loc[
-            mask,
-            OUTPUT_COLUMNS,
-        ]
+        source.loc[mask, OUTPUT_COLUMNS]
         .copy()
-        .reset_index(
-            drop=True
-        )
+        .reset_index(drop=True)
     )
 
 
 def normalized_frame(
     df: pd.DataFrame,
 ) -> pd.DataFrame:
-    result = df.copy().reset_index(
-        drop=True
-    )
+    result = df.copy().reset_index(drop=True)
 
     for column in result.columns:
-        result[
-            column
-        ] = result[
-            column
-        ].map(
-            clean
-        )
+        result[column] = result[column].map(clean)
 
     return result
 
@@ -900,23 +650,13 @@ def validate_output(
     season_type: int,
     week: int,
 ) -> None:
-    if list(
-        output.columns
-    ) != OUTPUT_COLUMNS:
-        fail(
-            "Output columns changed"
-        )
+    if list(output.columns) != OUTPUT_COLUMNS:
+        fail("Output columns changed")
 
-    expected = build_output(
-        source
-    )
+    expected = build_output(source)
 
-    if not normalized_frame(
-        output
-    ).equals(
-        normalized_frame(
-            expected
-        )
+    if not normalized_frame(output).equals(
+        normalized_frame(expected)
     ):
         fail(
             "Output does not match "
@@ -947,22 +687,21 @@ def stage_csv(
     season: int,
     season_type: int,
     week: int,
-) -> tuple[
-    Path,
-    bool,
-]:
+) -> tuple[Path, bool]:
     path.parent.mkdir(
         parents=True,
         exist_ok=True,
     )
 
     temporary = path.with_name(
-        f".{path.name}."
-        f"{uuid.uuid4().hex}.tmp"
+        f".{path.name}.{uuid.uuid4().hex}.tmp"
     )
 
     try:
-        serialized = stage_dataframe_csv(temporary, output)
+        serialized = stage_dataframe_csv(
+            temporary,
+            output,
+        )
 
         validate_output(
             serialized,
@@ -974,20 +713,13 @@ def stage_csv(
 
         modified = (
             not path.is_file()
-            or path.read_bytes()
-            != temporary.read_bytes()
+            or path.read_bytes() != temporary.read_bytes()
         )
 
-        return (
-            temporary,
-            modified,
-        )
+        return temporary, modified
 
     except Exception:
-        temporary.unlink(
-            missing_ok=True
-        )
-
+        temporary.unlink(missing_ok=True)
         raise
 
 
@@ -999,32 +731,16 @@ def publish_outputs(
     season: int,
     season_type: int,
     week: int,
-) -> tuple[
-    bool,
-    bool,
-]:
+) -> tuple[bool, bool]:
     staged: list[
-        tuple[
-            Path,
-            Path,
-            bool,
-        ]
+        tuple[Path, Path, bool]
     ] = []
 
-    backups: dict[
-        Path,
-        Path | None,
-    ] = {}
-
-    replaced: list[
-        Path
-    ] = []
+    backups: dict[Path, Path | None] = {}
+    replaced: list[Path] = []
 
     try:
-        for path in (
-            output_path,
-            locked_path,
-        ):
+        for path in (output_path, locked_path):
             temporary, modified = stage_csv(
                 output,
                 source,
@@ -1034,131 +750,64 @@ def publish_outputs(
                 week,
             )
 
-            staged.append(
-                (
-                    temporary,
-                    path,
-                    modified,
-                )
-            )
-
-        if (
-            staged[
-                0
-            ][
-                0
-            ].read_bytes()
-            != staged[
-                1
-            ][
-                0
-            ].read_bytes()
-        ):
-            fail(
-                "Staged selected output files "
-                "do not match"
-            )
-
-        for (
-            _,
-            path,
-            modified,
-        ) in staged:
-            if (
-                modified
-                and path.is_file()
-            ):
-                backup = path.with_name(
-                    f".{path.name}."
-                    f"{uuid.uuid4().hex}.bak"
-                )
-
-                shutil.copy2(
-                    path,
-                    backup,
-                )
-
-                backups[
-                    path
-                ] = backup
-
-            else:
-                backups[
-                    path
-                ] = None
-
-        try:
-            for (
+            staged.append((
                 temporary,
                 path,
                 modified,
-            ) in staged:
-                if modified:
-                    os.replace(
-                        temporary,
-                        path,
-                    )
+            ))
 
-                    replaced.append(
-                        path
-                    )
+        if (
+            staged[0][0].read_bytes()
+            != staged[1][0].read_bytes()
+        ):
+            fail(
+                "Staged selected output files do not match"
+            )
+
+        for _, path, modified in staged:
+            if modified and path.is_file():
+                backup = path.with_name(
+                    f".{path.name}.{uuid.uuid4().hex}.bak"
+                )
+
+                shutil.copy2(path, backup)
+                backups[path] = backup
+
+            else:
+                backups[path] = None
+
+        try:
+            for temporary, path, modified in staged:
+                if modified:
+                    os.replace(temporary, path)
+                    replaced.append(path)
 
         except Exception:
-            for path in reversed(
-                replaced
-            ):
-                backup = backups[
-                    path
-                ]
+            for path in reversed(replaced):
+                backup = backups[path]
 
                 if backup is None:
-                    path.unlink(
-                        missing_ok=True
-                    )
+                    path.unlink(missing_ok=True)
 
                 else:
-                    os.replace(
-                        backup,
-                        path,
-                    )
+                    os.replace(backup, path)
 
             raise
 
-        return (
-            staged[
-                0
-            ][
-                2
-            ],
-            staged[
-                1
-            ][
-                2
-            ],
-        )
+        return staged[0][2], staged[1][2]
 
     finally:
-        for (
-            temporary,
-            _,
-            _,
-        ) in staged:
-            temporary.unlink(
-                missing_ok=True
-            )
+        for temporary, _, _ in staged:
+            temporary.unlink(missing_ok=True)
 
         for backup in backups.values():
             if backup is not None:
-                backup.unlink(
-                    missing_ok=True
-                )
+                backup.unlink(missing_ok=True)
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description=(
-            "Build final CFB selected picks CSV."
-        )
+        description="Build final CFB selected picks CSV."
     )
 
     parser.add_argument(
@@ -1178,15 +827,9 @@ def run(
     report: PipelineReporter,
     args: argparse.Namespace,
 ) -> int:
-    config = load_config(
-        CURRENT_WEEK_CONFIG
-    )
+    config = load_config(CURRENT_WEEK_CONFIG)
 
-    (
-        season,
-        season_type,
-        week,
-    ) = resolve_target(
+    season, season_type, week = resolve_target(
         config,
         args.week,
     )
@@ -1199,9 +842,7 @@ def run(
         / f"week_{week}_CFB_picks.csv"
     )
 
-    schedule_path = weekly_schedule_path(
-        week
-    )
+    schedule_path = weekly_schedule_path(week)
 
     output_path = (
         OUTPUT_DIR
@@ -1213,54 +854,23 @@ def run(
         / f"week_{week}_CFB_select_picks.csv"
     )
 
-    report.add_input(
-        CURRENT_WEEK_CONFIG
-    )
+    report.add_input(CURRENT_WEEK_CONFIG)
+    report.add_input(input_path)
+    report.add_input(schedule_path)
 
-    report.add_input(
-        input_path
-    )
+    report.add_output(output_path)
+    report.add_output(locked_path)
 
-    report.add_input(
-        schedule_path
-    )
-
-    report.add_output(
-        output_path
-    )
-
-    report.add_output(
-        locked_path
-    )
-
-    report.update_details(
-        {
-            "script_version":
-                SCRIPT_VERSION,
-            "season_type":
-                season_type,
-            "input_path":
-                str(
-                    input_path
-                ),
-            "schedule_path":
-                str(
-                    schedule_path
-                ),
-            "output_path":
-                str(
-                    output_path
-                ),
-            "locked_output_path":
-                str(
-                    locked_path
-                ),
-            "output_modified":
-                False,
-            "locked_output_modified":
-                False,
-        }
-    )
+    report.update_details({
+        "script_version": SCRIPT_VERSION,
+        "season_type": season_type,
+        "input_path": str(input_path),
+        "schedule_path": str(schedule_path),
+        "output_path": str(output_path),
+        "locked_output_path": str(locked_path),
+        "output_modified": False,
+        "locked_output_modified": False,
+    })
 
     source = load_csv(
         input_path,
@@ -1289,9 +899,7 @@ def run(
         week,
     )
 
-    output = build_output(
-        source
-    )
+    output = build_output(source)
 
     validate_output(
         output,
@@ -1314,42 +922,23 @@ def run(
         week,
     )
 
-    selected_games = len(
-        output
-    )
-
-    selected_bets = sum(
-        counts.values()
-    )
+    selected_games = len(output)
+    selected_bets = sum(counts.values())
 
     report.set_rows(
-        rows_in=len(
-            source
-        ),
+        rows_in=len(source),
         rows_out=selected_games,
     )
 
-    report.update_details(
-        {
-            "source_games":
-                len(
-                    source
-                ),
-            "schedule_games":
-                len(
-                    schedule
-                ),
-            "selected_games":
-                selected_games,
-            "selected_bets":
-                selected_bets,
-            **counts,
-            "output_modified":
-                output_modified,
-            "locked_output_modified":
-                locked_output_modified,
-        }
-    )
+    report.update_details({
+        "source_games": len(source),
+        "schedule_games": len(schedule),
+        "selected_games": selected_games,
+        "selected_bets": selected_bets,
+        **counts,
+        "output_modified": output_modified,
+        "locked_output_modified": locked_output_modified,
+    })
 
     print(
         "final_picks.py "
@@ -1387,20 +976,16 @@ def main() -> int:
         season=None,
         week=args.week,
         extra_context={
-            "script_version":
-                SCRIPT_VERSION,
-            "output_scope":
-                "final_selected_picks",
+            "script_version": SCRIPT_VERSION,
+            "output_scope": "final_selected_picks",
         },
     ) as report:
-        return run(
-            report,
-            args,
-        )
+        return run(report, args)
 
-    raise RuntimeError("context manager unexpectedly suppressed an exception")
+    raise RuntimeError(
+        "context manager unexpectedly suppressed an exception"
+    )
+
 
 if __name__ == "__main__":
-    raise SystemExit(
-        main()
-    )
+    raise SystemExit(main())
