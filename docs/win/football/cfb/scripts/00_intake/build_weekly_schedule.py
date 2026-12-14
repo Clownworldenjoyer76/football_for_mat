@@ -12,7 +12,6 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 
-
 SCRIPT_PATH = Path(__file__).resolve()
 SCRIPTS_DIR = SCRIPT_PATH.parents[1]
 CFB_ROOT = SCRIPT_PATH.parents[2]
@@ -35,15 +34,13 @@ ODDS_DIR = CFB_ROOT / "00_intake" / "odds"
 RAW_ODDS_DIR = ODDS_DIR / "raw"
 
 CURRENT_WEEK_CONFIG_PATH = (
-    CFB_ROOT
-    / "config"
-    / "current_week.yaml"
+    CFB_ROOT / "config" / "current_week.yaml"
 )
 
 REPORT_ROOT = CFB_ROOT / "errors"
 
 SCRIPT_VERSION = (
-    "cfb-weekly-schedule-v2-2026-10-02-schedule-drift"
+    "cfb-weekly-schedule-v3-2026-12-14-postseason-participants"
 )
 
 OUTPUT_COLUMNS = [
@@ -153,6 +150,12 @@ VALID_MISSING_REASONS = {
     "locked_before_first_capture",
 }
 
+UNRESOLVED_TEAM_NAMES = {
+    "tbd",
+    "tba",
+    "to be determined",
+}
+
 
 def read_csv(
     path: Path,
@@ -160,9 +163,7 @@ def read_csv(
     label: str,
 ) -> list[dict[str, str]]:
     if not path.exists():
-        raise FileNotFoundError(
-            f"Missing {label}: {path}"
-        )
+        raise FileNotFoundError(f"Missing {label}: {path}")
 
     rows: list[dict[str, str]] = []
 
@@ -171,19 +172,12 @@ def read_csv(
         newline="",
         encoding="utf-8-sig",
     ) as handle:
-        reader = csv.DictReader(
-            handle
-        )
-
-        fieldnames = (
-            reader.fieldnames
-            or []
-        )
+        reader = csv.DictReader(handle)
+        fieldnames = reader.fieldnames or []
 
         missing = [
             column
-            for column
-            in required_columns
+            for column in required_columns
             if column not in fieldnames
         ]
 
@@ -192,58 +186,25 @@ def read_csv(
                 f"{label} missing columns: {missing}"
             )
 
-        rows = list(
-            reader
-        )
+        rows = list(reader)
 
     return rows
+
 
 def schedule_kickoff_utc(
     row: dict[str, str],
 ) -> datetime:
-    game_id = str(
-        row.get(
-            "game_id",
-            "",
-        )
-    ).strip()
-
-    game_date = str(
-        row.get(
-            "game_date",
-            "",
-        )
-    ).strip()
-
-    game_time = str(
-        row.get(
-            "game_time",
-            "",
-        )
-    ).strip()
-
-    game_timezone = str(
-        row.get(
-            "game_timezone",
-            "",
-        )
-    ).strip()
+    game_id = str(row.get("game_id", "")).strip()
+    game_date = str(row.get("game_date", "")).strip()
+    game_time = str(row.get("game_time", "")).strip()
+    game_timezone = str(row.get("game_timezone", "")).strip()
 
     missing = [
         field
         for field, value in (
-            (
-                "game_date",
-                game_date,
-            ),
-            (
-                "game_time",
-                game_time,
-            ),
-            (
-                "game_timezone",
-                game_timezone,
-            ),
+            ("game_date", game_date),
+            ("game_time", game_time),
+            ("game_timezone", game_timezone),
         )
         if not value
     ]
@@ -252,15 +213,12 @@ def schedule_kickoff_utc(
         raise ValueError(
             f"Game {game_id or '<blank>'} "
             "missing kickoff fields: "
-            + ", ".join(
-                missing
-            )
+            + ", ".join(missing)
         )
 
     try:
-        timezone_info = ZoneInfo(
-            game_timezone
-        )
+        timezone_info = ZoneInfo(game_timezone)
+
     except Exception as exc:
         raise ValueError(
             f"Game {game_id or '<blank>'} "
@@ -273,6 +231,7 @@ def schedule_kickoff_utc(
             f"{game_date} {game_time}",
             "%Y-%m-%d %H:%M",
         )
+
     except ValueError as exc:
         raise ValueError(
             f"Game {game_id or '<blank>'} "
@@ -283,23 +242,14 @@ def schedule_kickoff_utc(
 
     return local_dt.replace(
         tzinfo=timezone_info
-    ).astimezone(
-        timezone.utc
-    )
+    ).astimezone(timezone.utc)
 
 
-def kickoff_iso(
-    row: dict[str, str],
-) -> str:
+def kickoff_iso(row: dict[str, str]) -> str:
     return (
-        schedule_kickoff_utc(
-            row
-        )
+        schedule_kickoff_utc(row)
         .isoformat()
-        .replace(
-            "+00:00",
-            "Z",
-        )
+        .replace("+00:00", "Z")
     )
 
 
@@ -307,30 +257,17 @@ def parse_aware_iso(
     value: ScalarValue,
     label: str,
 ) -> datetime:
-    text = str(
-        value
-        or ""
-    ).strip()
+    text = str(value or "").strip()
 
     if not text:
-        raise ValueError(
-            f"{label} is blank"
-        )
+        raise ValueError(f"{label} is blank")
 
-    if text.endswith(
-        "Z"
-    ):
-        text = (
-            text[:-1]
-            + "+00:00"
-        )
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
 
     try:
-        parsed = (
-            datetime.fromisoformat(
-                text
-            )
-        )
+        parsed = datetime.fromisoformat(text)
+
     except ValueError as exc:
         raise ValueError(
             f"{label} is not a valid "
@@ -339,25 +276,17 @@ def parse_aware_iso(
 
     if parsed.tzinfo is None:
         raise ValueError(
-            f"{label} must include timezone: "
-            f"{value!r}"
+            f"{label} must include timezone: {value!r}"
         )
 
-    return parsed.astimezone(
-        timezone.utc
-    )
+    return parsed.astimezone(timezone.utc)
 
 
 def game_is_locked(
     row: dict[str, str],
     now_utc: datetime,
 ) -> bool:
-    return (
-        now_utc
-        >= schedule_kickoff_utc(
-            row
-        )
-    )
+    return now_utc >= schedule_kickoff_utc(row)
 
 
 def load_schedule(
@@ -369,10 +298,7 @@ def load_schedule(
     list[dict[str, str]],
     list[dict[str, str]],
 ]:
-    path = (
-        SCHEDULE_DIR
-        / f"{season}_schedule.csv"
-    )
+    path = SCHEDULE_DIR / f"{season}_schedule.csv"
 
     schedule_rows = read_csv(
         path,
@@ -383,30 +309,9 @@ def load_schedule(
     target_rows = [
         row
         for row in schedule_rows
-        if str(
-            row.get(
-                "season",
-                "",
-            )
-        ).strip() == str(
-            season
-        )
-        and str(
-            row.get(
-                "season_type",
-                "",
-            )
-        ).strip() == str(
-            season_type
-        )
-        and str(
-            row.get(
-                "week",
-                "",
-            )
-        ).strip() == str(
-            week
-        )
+        if str(row.get("season", "")).strip() == str(season)
+        and str(row.get("season_type", "")).strip() == str(season_type)
+        and str(row.get("week", "")).strip() == str(week)
     ]
 
     if not target_rows:
@@ -421,89 +326,91 @@ def load_schedule(
     seen_ids: set[str] = set()
 
     for row in target_rows:
-        game_id = str(
-            row.get(
-                "game_id",
-                "",
-            )
-        ).strip()
-
-        home_team = str(
-            row.get(
-                "home_team",
-                "",
-            )
-        ).strip()
-
-        away_team = str(
-            row.get(
-                "away_team",
-                "",
-            )
-        ).strip()
+        game_id = str(row.get("game_id", "")).strip()
+        home_team = str(row.get("home_team", "")).strip()
+        away_team = str(row.get("away_team", "")).strip()
 
         if not game_id:
             raise ValueError(
-                "Target schedule contains "
-                "blank game_id"
+                "Target schedule contains blank game_id"
             )
 
         if game_id in seen_ids:
             raise ValueError(
                 "Target schedule contains "
-                "duplicate game_id="
-                f"{game_id}"
+                f"duplicate game_id={game_id}"
             )
 
-        seen_ids.add(
-            game_id
-        )
+        seen_ids.add(game_id)
 
         if not home_team:
             raise ValueError(
-                f"Game {game_id} has "
-                "blank home_team"
+                f"Game {game_id} has blank home_team"
             )
 
         if not away_team:
             raise ValueError(
-                f"Game {game_id} has "
-                "blank away_team"
+                f"Game {game_id} has blank away_team"
             )
 
-        schedule_kickoff_utc(
-            row
-        )
+        schedule_kickoff_utc(row)
 
     target_rows.sort(
         key=lambda row: (
-            schedule_kickoff_utc(
-                row
-            ),
-            str(
-                row.get(
-                    "game_id",
-                    "",
-                )
-            ).strip(),
+            schedule_kickoff_utc(row),
+            str(row.get("game_id", "")).strip(),
         )
     )
 
-    return (
-        path,
-        schedule_rows,
-        target_rows,
-    )
+    return path, schedule_rows, target_rows
 
 
-def latest_odds_pair() -> tuple[
-    Path,
-    Path,
+def partition_postseason_targets(
+    target_rows: list[dict[str, str]],
+    season_type: int,
+) -> tuple[
+    list[dict[str, str]],
+    list[dict[str, str]],
 ]:
+    """
+    Separate confirmed postseason games from unresolved matchups.
+
+    The season schedule remains unchanged.
+
+    The complete target set remains authoritative for validating
+    the raw and normalized odds snapshot.
+
+    Only games with confirmed participants are published in the
+    weekly schedule for downstream predictions and selections.
+
+    Deferred games automatically become eligible when ESPN
+    supplies both participants in a subsequent schedule refresh.
+    """
+    if season_type != 3:
+        return target_rows, []
+
+    confirmed: list[dict[str, str]] = []
+    deferred: list[dict[str, str]] = []
+
+    for row in target_rows:
+        unresolved = any(
+            " ".join(
+                str(row.get(field) or "").split()
+            ).casefold() in UNRESOLVED_TEAM_NAMES
+            for field in ("away_team", "home_team")
+        )
+
+        if unresolved:
+            deferred.append(row)
+        else:
+            confirmed.append(row)
+
+    return confirmed, deferred
+
+
+def latest_odds_pair() -> tuple[Path, Path]:
     files = sorted(
-        ODDS_DIR.glob(
-            "*_CFB_odds.csv"
-        ),
+        ODDS_DIR.glob("*_CFB_odds.csv"),
         key=lambda path: path.name,
         reverse=True,
     )
@@ -528,14 +435,9 @@ def latest_odds_pair() -> tuple[
             f"{odds_csv_path.name}"
         )
 
-    date_key = match.group(
-        1
-    )
+    date_key = match.group(1)
 
-    raw_path = (
-        RAW_ODDS_DIR
-        / f"{date_key}_cfb_odds.json"
-    )
+    raw_path = RAW_ODDS_DIR / f"{date_key}_cfb_odds.json"
 
     if not raw_path.exists():
         raise FileNotFoundError(
@@ -544,35 +446,21 @@ def latest_odds_pair() -> tuple[
             f"{raw_path}"
         )
 
-    return (
-        odds_csv_path,
-        raw_path,
-    )
+    return odds_csv_path, raw_path
 
 
-def load_raw_odds_payload(
-    path: Path,
-) -> dict:
+def load_raw_odds_payload(path: Path) -> dict:
     if not path.exists():
         raise FileNotFoundError(
             f"Missing raw odds JSON: {path}"
         )
 
-    with path.open(
-        "r",
-        encoding="utf-8",
-    ) as handle:
-        payload = json.load(
-            handle
-        )
+    with path.open("r", encoding="utf-8") as handle:
+        payload = json.load(handle)
 
-    if not isinstance(
-        payload,
-        dict,
-    ):
+    if not isinstance(payload, dict):
         raise ValueError(
-            "Raw odds JSON must contain "
-            "a JSON object"
+            "Raw odds JSON must contain a JSON object"
         )
 
     for field in (
@@ -585,44 +473,27 @@ def load_raw_odds_payload(
     ):
         if field not in payload:
             raise ValueError(
-                "Raw odds JSON missing "
-                f"required field: {field}"
+                f"Raw odds JSON missing required field: {field}"
             )
 
-    if not isinstance(
-        payload["selected_schedule_group"],
-        dict,
-    ):
+    if not isinstance(payload["selected_schedule_group"], dict):
         raise ValueError(
-            "Raw odds selected_schedule_group "
-            "must be an object"
+            "Raw odds selected_schedule_group must be an object"
         )
 
-    if not isinstance(
-        payload["request_urls"],
-        list,
-    ):
+    if not isinstance(payload["request_urls"], list):
         raise ValueError(
-            "Raw odds request_urls "
-            "must be a list"
+            "Raw odds request_urls must be a list"
         )
 
-    if not isinstance(
-        payload["events"],
-        list,
-    ):
+    if not isinstance(payload["events"], list):
         raise ValueError(
-            "Raw odds events "
-            "must be a list"
+            "Raw odds events must be a list"
         )
 
-    if not isinstance(
-        payload["odds"],
-        list,
-    ):
+    if not isinstance(payload["odds"], list):
         raise ValueError(
-            "Raw odds odds "
-            "must be a list"
+            "Raw odds odds must be a list"
         )
 
     return payload
@@ -635,23 +506,41 @@ def _stage1_snapshot_header(
     season: int,
     season_type: int,
     week: int,
-) -> tuple[str, str, dict[str, dict[str, str]], set[str]]:
-    snapshot_id = str(raw_payload.get("snapshot_id", "")).strip()
-    snapshot_fetched_at = str(raw_payload.get("fetched_at", "")).strip()
+) -> tuple[
+    str,
+    str,
+    dict[str, dict[str, str]],
+    set[str],
+]:
+    snapshot_id = str(
+        raw_payload.get("snapshot_id", "")
+    ).strip()
+
+    snapshot_fetched_at = str(
+        raw_payload.get("fetched_at", "")
+    ).strip()
+
     if not snapshot_id:
         raise ValueError("Raw odds snapshot_id is blank")
-    parse_aware_iso(snapshot_fetched_at, "raw odds fetched_at")
+
+    parse_aware_iso(
+        snapshot_fetched_at,
+        "raw odds fetched_at",
+    )
 
     selected_group = raw_payload["selected_schedule_group"]
+
     expected_group = {
         "season": str(season),
         "season_type": str(season_type),
         "week": str(week),
     }
+
     actual_group = {
         key: str(selected_group.get(key, "")).strip()
         for key in ("season", "season_type", "week")
     }
+
     if actual_group != expected_group:
         raise ValueError(
             "Raw odds snapshot targets the wrong configured schedule group. "
@@ -659,9 +548,16 @@ def _stage1_snapshot_header(
         )
 
     target_by_id = {
-        str(row["game_id"]).strip(): row for row in target_rows
+        str(row["game_id"]).strip(): row
+        for row in target_rows
     }
-    return snapshot_id, snapshot_fetched_at, target_by_id, set(target_by_id)
+
+    return (
+        snapshot_id,
+        snapshot_fetched_at,
+        target_by_id,
+        set(target_by_id),
+    )
 
 
 def _stage1_validate_snapshot_csv_rows(
@@ -673,51 +569,73 @@ def _stage1_validate_snapshot_csv_rows(
     target_ids: set[str],
 ) -> set[str]:
     normalized_ids: set[str] = set()
+
     for index, row in enumerate(odds_rows):
-        row_snapshot_id = str(row.get("snapshot_id", "")).strip()
-        row_fetched_at = str(row.get("snapshot_fetched_at", "")).strip()
+        row_snapshot_id = str(
+            row.get("snapshot_id", "")
+        ).strip()
+
+        row_fetched_at = str(
+            row.get("snapshot_fetched_at", "")
+        ).strip()
+
         if row_snapshot_id != snapshot_id:
             raise ValueError(
-                "Normalized odds CSV snapshot_id does not match raw odds JSON at "
+                "Normalized odds CSV snapshot_id does not match "
+                "raw odds JSON at "
                 f"row {index}: {row_snapshot_id!r} != {snapshot_id!r}"
             )
+
         if row_fetched_at != snapshot_fetched_at:
             raise ValueError(
-                "Normalized odds CSV snapshot_fetched_at does not match raw odds JSON "
-                f"at row {index}"
+                "Normalized odds CSV snapshot_fetched_at does not "
+                f"match raw odds JSON at row {index}"
             )
-        parse_aware_iso(row_fetched_at, "normalized odds snapshot_fetched_at")
+
+        parse_aware_iso(
+            row_fetched_at,
+            "normalized odds snapshot_fetched_at",
+        )
 
         game_id = str(row.get("game_id", "")).strip()
+
         if not game_id:
             raise ValueError(
                 f"Normalized odds CSV contains blank game_id at row {index}"
             )
+
         if game_id not in target_ids:
             raise ValueError(
-                f"Normalized odds CSV contains out-of-scope game_id={game_id}"
+                "Normalized odds CSV contains "
+                f"out-of-scope game_id={game_id}"
             )
+
         normalized_ids.add(game_id)
 
         target_row = target_by_id[game_id]
+
         expected_home = str(target_row["home_team"]).strip()
         expected_away = str(target_row["away_team"]).strip()
         expected_kickoff = kickoff_iso(target_row)
+
         if str(row.get("home_team", "")).strip() != expected_home:
             raise ValueError(
-                "Normalized odds home_team does not match schedule for "
-                f"game_id={game_id}"
+                "Normalized odds home_team does not match schedule "
+                f"for game_id={game_id}"
             )
+
         if str(row.get("away_team", "")).strip() != expected_away:
             raise ValueError(
-                "Normalized odds away_team does not match schedule for "
-                f"game_id={game_id}"
+                "Normalized odds away_team does not match schedule "
+                f"for game_id={game_id}"
             )
+
         if str(row.get("commence_time", "")).strip() != expected_kickoff:
             raise ValueError(
-                "Normalized odds commence_time does not match schedule for "
-                f"game_id={game_id}"
+                "Normalized odds commence_time does not match schedule "
+                f"for game_id={game_id}"
             )
+
     return normalized_ids
 
 
@@ -727,39 +645,54 @@ def _stage1_request_records(
     target_ids: set[str],
 ) -> dict[str, dict[str, ScalarValue]]:
     request_by_id: dict[str, dict[str, ScalarValue]] = {}
+
     for index, request in enumerate(raw_payload["request_urls"]):
         if not isinstance(request, dict):
             raise ValueError(
-                "Raw odds request_urls contains a non-object at "
-                f"index {index}"
+                "Raw odds request_urls contains a non-object "
+                f"at index {index}"
             )
+
         game_id = str(request.get("game_id", "")).strip()
+
         if not game_id:
             raise ValueError(
-                f"Raw odds request_urls contains blank game_id at index {index}"
+                "Raw odds request_urls contains blank game_id "
+                f"at index {index}"
             )
+
         if game_id in request_by_id:
             raise ValueError(
-                f"Raw odds request_urls contains duplicate game_id={game_id}"
+                "Raw odds request_urls contains "
+                f"duplicate game_id={game_id}"
             )
+
         if game_id not in target_ids:
             raise ValueError(
-                f"Raw odds request_urls contains out-of-scope game_id={game_id}"
+                "Raw odds request_urls contains "
+                f"out-of-scope game_id={game_id}"
             )
+
         result = str(request.get("result", "")).strip()
+
         if result not in VALID_REQUEST_RESULTS:
             raise ValueError(
-                "Raw odds request result is invalid for game_id="
-                f"{game_id}: {result!r}"
+                "Raw odds request result is invalid for "
+                f"game_id={game_id}: {result!r}"
             )
+
         request_by_id[game_id] = request
 
-    missing_request_ids = sorted(target_ids - set(request_by_id))
+    missing_request_ids = sorted(
+        target_ids - set(request_by_id)
+    )
+
     if missing_request_ids:
         raise ValueError(
             "Raw odds snapshot is missing target game request records: "
             + ", ".join(missing_request_ids[:20])
         )
+
     return request_by_id
 
 
@@ -771,27 +704,59 @@ def _stage1_raw_snapshot_ids(
     target_ids: set[str],
 ) -> list[str]:
     ids: list[str] = []
+
     for index, item in enumerate(values):
         if not isinstance(item, dict):
             raise ValueError(
-                f"Raw odds {object_label} contains a non-object at index {index}"
+                f"Raw odds {object_label} contains a non-object "
+                f"at index {index}"
             )
+
         game_id = str(item.get(id_field, "")).strip()
+
         if not game_id:
-            noun = "event" if object_label == "events" else "object"
-            raise ValueError(
-                f"Raw odds {noun} contains blank {id_field} at index {index}"
+            noun = (
+                "event"
+                if object_label == "events"
+                else "object"
             )
+
+            raise ValueError(
+                f"Raw odds {noun} contains blank "
+                f"{id_field} at index {index}"
+            )
+
         if game_id not in target_ids:
-            field_label = "id" if object_label == "events" else "game_id"
-            noun = "event" if object_label == "events" else "object"
-            raise ValueError(
-                f"Raw odds {noun} contains out-of-scope {field_label}={game_id}"
+            field_label = (
+                "id"
+                if object_label == "events"
+                else "game_id"
             )
+
+            noun = (
+                "event"
+                if object_label == "events"
+                else "object"
+            )
+
+            raise ValueError(
+                f"Raw odds {noun} contains "
+                f"out-of-scope {field_label}={game_id}"
+            )
+
         ids.append(game_id)
+
     if len(ids) != len(set(ids)):
-        suffix = "events" if object_label == "events" else "objects"
-        raise ValueError(f"Raw odds {suffix} contains duplicate game IDs")
+        suffix = (
+            "events"
+            if object_label == "events"
+            else "objects"
+        )
+
+        raise ValueError(
+            f"Raw odds {suffix} contains duplicate game IDs"
+        )
+
     return ids
 
 
@@ -807,20 +772,29 @@ def _stage1_validate_available_snapshot_coverage(
         for game_id, request in request_by_id.items()
         if str(request.get("result", "")).strip() == "AVAILABLE"
     }
+
     if set(raw_event_ids) != available_ids:
         raise ValueError(
-            "Raw odds events do not exactly match AVAILABLE request results. "
-            f"events={sorted(raw_event_ids)}, available={sorted(available_ids)}"
+            "Raw odds events do not exactly match "
+            "AVAILABLE request results. "
+            f"events={sorted(raw_event_ids)}, "
+            f"available={sorted(available_ids)}"
         )
+
     if set(raw_odds_ids) != available_ids:
         raise ValueError(
-            "Raw odds objects do not exactly match AVAILABLE request results. "
-            f"odds={sorted(raw_odds_ids)}, available={sorted(available_ids)}"
+            "Raw odds objects do not exactly match "
+            "AVAILABLE request results. "
+            f"odds={sorted(raw_odds_ids)}, "
+            f"available={sorted(available_ids)}"
         )
+
     if normalized_ids != available_ids:
         raise ValueError(
-            "Normalized odds game IDs do not exactly match AVAILABLE request results. "
-            f"normalized={sorted(normalized_ids)}, available={sorted(available_ids)}"
+            "Normalized odds game IDs do not exactly match "
+            "AVAILABLE request results. "
+            f"normalized={sorted(normalized_ids)}, "
+            f"available={sorted(available_ids)}"
         )
 
 
@@ -832,19 +806,29 @@ def validate_snapshot_provenance(
     season: int,
     season_type: int,
     week: int,
-) -> tuple[str, str, dict[str, dict[str, ScalarValue]]]:
+) -> tuple[
+    str,
+    str,
+    dict[str, dict[str, ScalarValue]],
+]:
     if not odds_rows:
-        raise ValueError("Normalized current odds CSV is empty")
-
-    snapshot_id, snapshot_fetched_at, target_by_id, target_ids = (
-        _stage1_snapshot_header(
-            raw_payload=raw_payload,
-            target_rows=target_rows,
-            season=season,
-            season_type=season_type,
-            week=week,
+        raise ValueError(
+            "Normalized current odds CSV is empty"
         )
+
+    (
+        snapshot_id,
+        snapshot_fetched_at,
+        target_by_id,
+        target_ids,
+    ) = _stage1_snapshot_header(
+        raw_payload=raw_payload,
+        target_rows=target_rows,
+        season=season,
+        season_type=season_type,
+        week=week,
     )
+
     normalized_ids = _stage1_validate_snapshot_csv_rows(
         odds_rows,
         snapshot_id=snapshot_id,
@@ -852,58 +836,46 @@ def validate_snapshot_provenance(
         target_by_id=target_by_id,
         target_ids=target_ids,
     )
+
     request_by_id = _stage1_request_records(
         raw_payload,
         target_ids=target_ids,
     )
+
     raw_event_ids = _stage1_raw_snapshot_ids(
         raw_payload["events"],
         id_field="id",
         object_label="events",
         target_ids=target_ids,
     )
+
     raw_odds_ids = _stage1_raw_snapshot_ids(
         raw_payload["odds"],
         id_field="game_id",
         object_label="objects",
         target_ids=target_ids,
     )
+
     _stage1_validate_available_snapshot_coverage(
         normalized_ids=normalized_ids,
         raw_event_ids=raw_event_ids,
         raw_odds_ids=raw_odds_ids,
         request_by_id=request_by_id,
     )
-    return snapshot_id, snapshot_fetched_at, request_by_id
 
+    return snapshot_id, snapshot_fetched_at, request_by_id
 
 
 def latest_last_update(
     rows: list[dict[str, str]],
 ) -> str:
-    values = sorted(
-        {
-            str(
-                row.get(
-                    "last_update",
-                    "",
-                )
-            ).strip()
-            for row in rows
-            if str(
-                row.get(
-                    "last_update",
-                    "",
-                )
-            ).strip()
-        }
-    )
+    values = sorted({
+        str(row.get("last_update", "")).strip()
+        for row in rows
+        if str(row.get("last_update", "")).strip()
+    })
 
-    return (
-        values[-1]
-        if values
-        else ""
-    )
+    return values[-1] if values else ""
 
 
 def build_odds_summary(
@@ -911,80 +883,38 @@ def build_odds_summary(
     target_rows: list[dict[str, str]],
 ) -> dict[str, dict[str, str]]:
     target_by_id = {
-        str(
-            row[
-                "game_id"
-            ]
-        ).strip(): row
+        str(row["game_id"]).strip(): row
         for row in target_rows
     }
 
-    grouped: dict[
-        str,
-        list[dict[str, str]],
-    ] = {}
+    grouped: dict[str, list[dict[str, str]]] = {}
 
-    seen_market_keys: set[
-        tuple[str, str, str],
-    ] = set()
+    seen_market_keys: set[tuple[str, str, str]] = set()
 
     for row in odds_rows:
-        game_id = str(
-            row.get(
-                "game_id",
-                "",
-            )
-        ).strip()
+        game_id = str(row.get("game_id", "")).strip()
+        market_type = str(row.get("market_type", "")).strip()
+        bet_side = str(row.get("bet_side", "")).strip()
 
-        market_type = str(
-            row.get(
-                "market_type",
-                "",
-            )
-        ).strip()
-
-        bet_side = str(
-            row.get(
-                "bet_side",
-                "",
-            )
-        ).strip()
-
-        key = (
-            game_id,
-            market_type,
-            bet_side,
-        )
+        key = (game_id, market_type, bet_side)
 
         if key in seen_market_keys:
             raise ValueError(
                 "Normalized odds contains "
-                "duplicate market row: "
-                f"{key}"
+                f"duplicate market row: {key}"
             )
 
-        seen_market_keys.add(
-            key
-        )
+        seen_market_keys.add(key)
 
-        grouped.setdefault(
-            game_id,
-            [],
-        ).append(
-            row
-        )
+        grouped.setdefault(game_id, []).append(row)
 
-    summaries: dict[
-        str,
-        dict[str, str],
-    ] = {}
+    summaries: dict[str, dict[str, str]] = {}
 
     for game_id, rows in grouped.items():
         if game_id not in target_by_id:
             raise ValueError(
                 "Odds summary contains "
-                "out-of-scope game_id="
-                f"{game_id}"
+                f"out-of-scope game_id={game_id}"
             )
 
         first = rows[0]
@@ -996,109 +926,53 @@ def build_odds_summary(
             *SUMMARY_FIELDS,
         ):
             observed = {
-                str(
-                    row.get(
-                        field,
-                        "",
-                    )
-                ).strip()
+                str(row.get(field, "")).strip()
                 for row in rows
             }
 
-            if len(
-                observed
-            ) > 1:
+            if len(observed) > 1:
                 raise ValueError(
                     "Normalized odds rows disagree "
-                    f"on {field} for game_id="
-                    f"{game_id}: {sorted(observed)}"
+                    f"on {field} for game_id={game_id}: "
+                    f"{sorted(observed)}"
                 )
 
-        bookmaker = str(
-            first.get(
-                "bookmaker",
-                "",
-            )
-        ).strip()
+        bookmaker = str(first.get("bookmaker", "")).strip()
 
         if not bookmaker:
             raise ValueError(
                 "Normalized odds contains "
-                "blank bookmaker for game_id="
-                f"{game_id}"
+                f"blank bookmaker for game_id={game_id}"
             )
 
-        summaries[
-            game_id
-        ] = {
+        summaries[game_id] = {
             "bookmaker": bookmaker,
-            "home_moneyline_american": (
-                first.get(
-                    "home_moneyline_american",
-                    "",
-                )
-            ),
-            "away_moneyline_american": (
-                first.get(
-                    "away_moneyline_american",
-                    "",
-                )
-            ),
-            "home_spread": first.get(
-                "home_spread",
-                "",
-            ),
-            "away_spread": first.get(
-                "away_spread",
-                "",
-            ),
-            "home_spread_american": (
-                first.get(
-                    "home_spread_american",
-                    "",
-                )
-            ),
-            "away_spread_american": (
-                first.get(
-                    "away_spread_american",
-                    "",
-                )
-            ),
-            "total": first.get(
-                "total",
-                "",
-            ),
-            "over_american": first.get(
-                "over_american",
-                "",
-            ),
-            "under_american": first.get(
-                "under_american",
-                "",
-            ),
-            "odds_last_update": (
-                latest_last_update(
-                    rows
-                )
-            ),
-            "commence_time": str(
-                first.get(
-                    "commence_time",
-                    "",
-                )
-            ).strip(),
-            "odds_home_team": str(
-                first.get(
-                    "home_team",
-                    "",
-                )
-            ).strip(),
-            "odds_away_team": str(
-                first.get(
-                    "away_team",
-                    "",
-                )
-            ).strip(),
+            "home_moneyline_american":
+                first.get("home_moneyline_american", ""),
+            "away_moneyline_american":
+                first.get("away_moneyline_american", ""),
+            "home_spread":
+                first.get("home_spread", ""),
+            "away_spread":
+                first.get("away_spread", ""),
+            "home_spread_american":
+                first.get("home_spread_american", ""),
+            "away_spread_american":
+                first.get("away_spread_american", ""),
+            "total":
+                first.get("total", ""),
+            "over_american":
+                first.get("over_american", ""),
+            "under_american":
+                first.get("under_american", ""),
+            "odds_last_update":
+                latest_last_update(rows),
+            "commence_time":
+                str(first.get("commence_time", "")).strip(),
+            "odds_home_team":
+                str(first.get("home_team", "")).strip(),
+            "odds_away_team":
+                str(first.get("away_team", "")).strip(),
         }
 
     return summaries
@@ -1113,117 +987,63 @@ def _validate_existing_weekly_rows(
     season_type: int,
     week: int,
 ) -> None:
-    for index, row in enumerate(
-        rows
-    ):
-        game_id = str(
-            row.get(
-                "game_id",
-                "",
-            )
-        ).strip()
+    for index, row in enumerate(rows):
+        game_id = str(row.get("game_id", "")).strip()
 
         if not game_id:
             raise ValueError(
                 "Existing weekly schedule "
-                "contains blank game_id at "
-                f"row {index}"
+                f"contains blank game_id at row {index}"
             )
 
         if game_id in existing:
             raise ValueError(
                 "Existing weekly schedule "
-                "contains duplicate game_id="
-                f"{game_id}"
+                f"contains duplicate game_id={game_id}"
             )
 
         if game_id not in target_by_id:
             raise ValueError(
                 "Existing weekly schedule "
-                "contains out-of-scope game_id="
-                f"{game_id}"
+                f"contains out-of-scope game_id={game_id}"
             )
 
-        if str(
-            row.get(
-                "season",
-                "",
+        if str(row.get("season", "")).strip() != str(season):
+            raise ValueError(
+                "Existing weekly schedule "
+                f"season mismatch for game_id={game_id}"
             )
-        ).strip() != str(
-            season
+
+        if str(row.get("season_type", "")).strip() != str(season_type):
+            raise ValueError(
+                "Existing weekly schedule "
+                f"season_type mismatch for game_id={game_id}"
+            )
+
+        if str(row.get("week", "")).strip() != str(week):
+            raise ValueError(
+                "Existing weekly schedule "
+                f"week mismatch for game_id={game_id}"
+            )
+
+        target = target_by_id[game_id]
+
+        if (
+            str(row.get("home_team", "")).strip()
+            != str(target.get("home_team", "")).strip()
         ):
             raise ValueError(
                 "Existing weekly schedule "
-                "season mismatch for game_id="
-                f"{game_id}"
+                f"home_team mismatch for game_id={game_id}"
             )
 
-        if str(
-            row.get(
-                "season_type",
-                "",
-            )
-        ).strip() != str(
-            season_type
+        if (
+            str(row.get("away_team", "")).strip()
+            != str(target.get("away_team", "")).strip()
         ):
             raise ValueError(
                 "Existing weekly schedule "
-                "season_type mismatch for "
-                f"game_id={game_id}"
-            )
-
-        if str(
-            row.get(
-                "week",
-                "",
-            )
-        ).strip() != str(
-            week
-        ):
-            raise ValueError(
-                "Existing weekly schedule "
-                "week mismatch for game_id="
-                f"{game_id}"
-            )
-
-        target = (
-            target_by_id[
-                game_id
-            ]
-        )
-
-        if str(
-            row.get(
-                "home_team",
-                "",
-            )
-        ).strip() != str(
-            target.get(
-                "home_team",
-                "",
-            )
-        ).strip():
-            raise ValueError(
-                "Existing weekly schedule "
-                "home_team mismatch for "
-                f"game_id={game_id}"
-            )
-
-        if str(
-            row.get(
-                "away_team",
-                "",
-            )
-        ).strip() != str(
-            target.get(
-                "away_team",
-                "",
-            )
-        ).strip():
-            raise ValueError(
-                "Existing weekly schedule "
-                "away_team mismatch for "
-                f"game_id={game_id}"
+                f"away_team mismatch for game_id={game_id}"
             )
 
         # Schedule timing is mutable until kickoff. Do not reject an
@@ -1232,46 +1052,27 @@ def _validate_existing_weekly_rows(
         # refreshes those fields from the current canonical schedule
         # while preserving previously captured odds for locked games.
 
-        locked = str(
-            row.get(
-                "game_locked",
-                "",
-            )
-        ).strip()
+        locked = str(row.get("game_locked", "")).strip()
 
-        if locked not in {
-            "0",
-            "1",
-        }:
+        if locked not in {"0", "1"}:
             raise ValueError(
                 "Existing weekly schedule "
                 "contains invalid game_locked "
-                f"for game_id={game_id}: "
-                f"{locked!r}"
+                f"for game_id={game_id}: {locked!r}"
             )
 
         odds_available = str(
-            row.get(
-                "odds_available",
-                "",
-            )
+            row.get("odds_available", "")
         ).strip()
 
-        if odds_available not in {
-            "0",
-            "1",
-        }:
+        if odds_available not in {"0", "1"}:
             raise ValueError(
                 "Existing weekly schedule "
-                "contains invalid "
-                "odds_available for game_id="
-                f"{game_id}: "
-                f"{odds_available!r}"
+                "contains invalid odds_available "
+                f"for game_id={game_id}: {odds_available!r}"
             )
 
-        existing[
-            game_id
-        ] = row
+        existing[game_id] = row
 
 
 def read_existing_weekly(
@@ -1291,18 +1092,11 @@ def read_existing_weekly(
     )
 
     target_by_id = {
-        str(
-            row[
-                "game_id"
-            ]
-        ).strip(): row
+        str(row["game_id"]).strip(): row
         for row in target_rows
     }
 
-    existing: dict[
-        str,
-        dict[str, str],
-    ] = {}
+    existing: dict[str, dict[str, str]] = {}
 
     _validate_existing_weekly_rows(
         rows,
@@ -1322,116 +1116,74 @@ def fresh_schedule_row(
     locked: bool,
 ) -> dict[str, str]:
     return {
-        "season": str(
-            schedule_row.get(
-                "season",
-                "",
-            )
-        ).strip(),
-        "season_type": str(
-            schedule_row.get(
-                "season_type",
-                "",
-            )
-        ).strip(),
-        "week": str(
-            schedule_row.get(
-                "week",
-                "",
-            )
-        ).strip(),
-        "game_id": game_id,
-        "odds_provider_game_id": game_id,
-        "game_date": str(
-            schedule_row.get(
-                "game_date",
-                "",
-            )
-        ).strip(),
-        "game_time": str(
-            schedule_row.get(
-                "game_time",
-                "",
-            )
-        ).strip(),
-        "commence_time": "",
-        "kickoff_utc": kickoff_iso(
-            schedule_row
-        ),
-        "game_locked": (
-            "1"
-            if locked
-            else "0"
-        ),
-        "away_team": str(
-            schedule_row.get(
-                "away_team",
-                "",
-            )
-        ).strip(),
-        "home_team": str(
-            schedule_row.get(
-                "home_team",
-                "",
-            )
-        ).strip(),
-        "odds_away_team": "",
-        "odds_home_team": "",
-        "neutral_site": str(
-            schedule_row.get(
-                "neutral_site",
-                "",
-            )
-        ).strip(),
-        "stadium": str(
-            schedule_row.get(
-                "stadium",
-                "",
-            )
-        ).strip(),
-        "roof": str(
-            schedule_row.get(
-                "roof",
-                "",
-            )
-        ).strip(),
-        "surface": str(
-            schedule_row.get(
-                "surface",
-                "",
-            )
-        ).strip(),
-        "home_timezone": str(
-            schedule_row.get(
-                "home_timezone",
-                "",
-            )
-        ).strip(),
-        "away_timezone": str(
-            schedule_row.get(
-                "away_timezone",
-                "",
-            )
-        ).strip(),
-        "game_timezone": str(
-            schedule_row.get(
-                "game_timezone",
-                "",
-            )
-        ).strip(),
-        "bookmaker": "",
-        "home_moneyline_american": "",
-        "away_moneyline_american": "",
-        "home_spread": "",
-        "away_spread": "",
-        "home_spread_american": "",
-        "away_spread_american": "",
-        "total": "",
-        "over_american": "",
-        "under_american": "",
-        "odds_last_update": "",
-        "odds_available": "0",
-        "odds_missing_reason": "",
+        "season":
+            str(schedule_row.get("season", "")).strip(),
+        "season_type":
+            str(schedule_row.get("season_type", "")).strip(),
+        "week":
+            str(schedule_row.get("week", "")).strip(),
+        "game_id":
+            game_id,
+        "odds_provider_game_id":
+            game_id,
+        "game_date":
+            str(schedule_row.get("game_date", "")).strip(),
+        "game_time":
+            str(schedule_row.get("game_time", "")).strip(),
+        "commence_time":
+            "",
+        "kickoff_utc":
+            kickoff_iso(schedule_row),
+        "game_locked":
+            "1" if locked else "0",
+        "away_team":
+            str(schedule_row.get("away_team", "")).strip(),
+        "home_team":
+            str(schedule_row.get("home_team", "")).strip(),
+        "odds_away_team":
+            "",
+        "odds_home_team":
+            "",
+        "neutral_site":
+            str(schedule_row.get("neutral_site", "")).strip(),
+        "stadium":
+            str(schedule_row.get("stadium", "")).strip(),
+        "roof":
+            str(schedule_row.get("roof", "")).strip(),
+        "surface":
+            str(schedule_row.get("surface", "")).strip(),
+        "home_timezone":
+            str(schedule_row.get("home_timezone", "")).strip(),
+        "away_timezone":
+            str(schedule_row.get("away_timezone", "")).strip(),
+        "game_timezone":
+            str(schedule_row.get("game_timezone", "")).strip(),
+        "bookmaker":
+            "",
+        "home_moneyline_american":
+            "",
+        "away_moneyline_american":
+            "",
+        "home_spread":
+            "",
+        "away_spread":
+            "",
+        "home_spread_american":
+            "",
+        "away_spread_american":
+            "",
+        "total":
+            "",
+        "over_american":
+            "",
+        "under_american":
+            "",
+        "odds_last_update":
+            "",
+        "odds_available":
+            "0",
+        "odds_missing_reason":
+            "",
     }
 
 
@@ -1452,32 +1204,18 @@ def apply_odds(
         "under_american",
         "odds_last_update",
     ):
-        row[field] = str(
-            odds.get(
-                field,
-                "",
-            )
-        ).strip()
+        row[field] = str(odds.get(field, "")).strip()
 
     row["commence_time"] = str(
-        odds.get(
-            "commence_time",
-            "",
-        )
+        odds.get("commence_time", "")
     ).strip()
 
     row["odds_home_team"] = str(
-        odds.get(
-            "odds_home_team",
-            "",
-        )
+        odds.get("odds_home_team", "")
     ).strip()
 
     row["odds_away_team"] = str(
-        odds.get(
-            "odds_away_team",
-            "",
-        )
+        odds.get("odds_away_team", "")
     ).strip()
 
     row["odds_available"] = "1"
@@ -1489,128 +1227,58 @@ def preserve_locked_row(
     schedule_row: dict[str, str],
 ) -> dict[str, str]:
     row = {
-        column: str(
-            previous.get(
-                column,
-                "",
-            )
-        )
-        for column
-        in OUTPUT_COLUMNS
+        column: str(previous.get(column, ""))
+        for column in OUTPUT_COLUMNS
     }
 
-    game_id = str(
-        schedule_row[
-            "game_id"
-        ]
-    ).strip()
+    game_id = str(schedule_row["game_id"]).strip()
 
-    row.update(
-        {
-            "season": str(
-                schedule_row[
-                    "season"
-                ]
-            ).strip(),
-            "season_type": str(
-                schedule_row[
-                    "season_type"
-                ]
-            ).strip(),
-            "week": str(
-                schedule_row[
-                    "week"
-                ]
-            ).strip(),
-            "game_id": game_id,
-            "odds_provider_game_id": (
-                str(
-                    previous.get(
-                        "odds_provider_game_id",
-                        "",
-                    )
-                ).strip()
-                or game_id
-            ),
-            "game_date": str(
-                schedule_row[
-                    "game_date"
-                ]
-            ).strip(),
-            "game_time": str(
-                schedule_row[
-                    "game_time"
-                ]
-            ).strip(),
-            "kickoff_utc": kickoff_iso(
-                schedule_row
-            ),
-            "game_locked": "1",
-            "away_team": str(
-                schedule_row[
-                    "away_team"
-                ]
-            ).strip(),
-            "home_team": str(
-                schedule_row[
-                    "home_team"
-                ]
-            ).strip(),
-            "neutral_site": str(
-                schedule_row.get(
-                    "neutral_site",
-                    "",
-                )
-            ).strip(),
-            "stadium": str(
-                schedule_row.get(
-                    "stadium",
-                    "",
-                )
-            ).strip(),
-            "roof": str(
-                schedule_row.get(
-                    "roof",
-                    "",
-                )
-            ).strip(),
-            "surface": str(
-                schedule_row.get(
-                    "surface",
-                    "",
-                )
-            ).strip(),
-            "home_timezone": str(
-                schedule_row.get(
-                    "home_timezone",
-                    "",
-                )
-            ).strip(),
-            "away_timezone": str(
-                schedule_row.get(
-                    "away_timezone",
-                    "",
-                )
-            ).strip(),
-            "game_timezone": str(
-                schedule_row.get(
-                    "game_timezone",
-                    "",
-                )
-            ).strip(),
-        }
-    )
+    row.update({
+        "season":
+            str(schedule_row["season"]).strip(),
+        "season_type":
+            str(schedule_row["season_type"]).strip(),
+        "week":
+            str(schedule_row["week"]).strip(),
+        "game_id":
+            game_id,
+        "odds_provider_game_id": (
+            str(previous.get("odds_provider_game_id", "")).strip()
+            or game_id
+        ),
+        "game_date":
+            str(schedule_row["game_date"]).strip(),
+        "game_time":
+            str(schedule_row["game_time"]).strip(),
+        "kickoff_utc":
+            kickoff_iso(schedule_row),
+        "game_locked":
+            "1",
+        "away_team":
+            str(schedule_row["away_team"]).strip(),
+        "home_team":
+            str(schedule_row["home_team"]).strip(),
+        "neutral_site":
+            str(schedule_row.get("neutral_site", "")).strip(),
+        "stadium":
+            str(schedule_row.get("stadium", "")).strip(),
+        "roof":
+            str(schedule_row.get("roof", "")).strip(),
+        "surface":
+            str(schedule_row.get("surface", "")).strip(),
+        "home_timezone":
+            str(schedule_row.get("home_timezone", "")).strip(),
+        "away_timezone":
+            str(schedule_row.get("away_timezone", "")).strip(),
+        "game_timezone":
+            str(schedule_row.get("game_timezone", "")).strip(),
+    })
 
     if (
-        row["odds_available"]
-        == "0"
-        and row[
-            "odds_missing_reason"
-        ] == "no_odds_event_match"
+        row["odds_available"] == "0"
+        and row["odds_missing_reason"] == "no_odds_event_match"
     ):
-        row[
-            "odds_missing_reason"
-        ] = "no_odds_returned"
+        row["odds_missing_reason"] = "no_odds_returned"
 
     return row
 
@@ -1618,58 +1286,31 @@ def preserve_locked_row(
 def build_output_rows(
     *,
     target_rows: list[dict[str, str]],
-    request_by_id: dict[
-        str,
-        dict[str, ScalarValue],
-    ],
-    odds_summary: dict[
-        str,
-        dict[str, str],
-    ],
-    existing_weekly: dict[
-        str,
-        dict[str, str],
-    ],
+    request_by_id: dict[str, dict[str, ScalarValue]],
+    odds_summary: dict[str, dict[str, str]],
+    existing_weekly: dict[str, dict[str, str]],
     now_utc: datetime,
-) -> tuple[
-    list[dict[str, str]],
-    int,
-]:
-    output_rows: list[
-        dict[str, str]
-    ] = []
+) -> tuple[list[dict[str, str]], int]:
+    output_rows: list[dict[str, str]] = []
 
     locked_preserved = 0
 
     for schedule_row in target_rows:
-        game_id = str(
-            schedule_row[
-                "game_id"
-            ]
-        ).strip()
+        game_id = str(schedule_row["game_id"]).strip()
 
         locked = game_is_locked(
             schedule_row,
             now_utc,
         )
 
-        if (
-            locked
-            and game_id
-            in existing_weekly
-        ):
+        if locked and game_id in existing_weekly:
             row = preserve_locked_row(
-                existing_weekly[
-                    game_id
-                ],
+                existing_weekly[game_id],
                 schedule_row,
             )
 
             locked_preserved += 1
-
-            output_rows.append(
-                row
-            )
+            output_rows.append(row)
 
             continue
 
@@ -1679,22 +1320,11 @@ def build_output_rows(
             locked,
         )
 
-        request = (
-            request_by_id[
-                game_id
-            ]
-        )
+        request = request_by_id[game_id]
 
-        result = str(
-            request.get(
-                "result",
-                "",
-            )
-        ).strip()
+        result = str(request.get("result", "")).strip()
 
-        odds = odds_summary.get(
-            game_id
-        )
+        odds = odds_summary.get(game_id)
 
         if result == "AVAILABLE":
             if not odds:
@@ -1704,89 +1334,59 @@ def build_output_rows(
                     f"for game_id={game_id}"
                 )
 
-            apply_odds(
-                row,
-                odds,
-            )
+            apply_odds(row, odds)
 
         elif result == "EMPTY":
             if odds:
                 raise ValueError(
                     "Raw odds request says EMPTY but "
-                    "normalized odds exist for "
-                    f"game_id={game_id}"
+                    "normalized odds exist "
+                    f"for game_id={game_id}"
                 )
 
-            row[
-                "odds_missing_reason"
-            ] = "no_odds_returned"
+            row["odds_missing_reason"] = "no_odds_returned"
 
-        elif (
-            result
-            == "NO_SUPPORTED_MARKETS"
-        ):
+        elif result == "NO_SUPPORTED_MARKETS":
             if odds:
                 raise ValueError(
                     "Raw odds request says "
                     "NO_SUPPORTED_MARKETS but "
-                    "normalized odds exist for "
-                    f"game_id={game_id}"
+                    "normalized odds exist "
+                    f"for game_id={game_id}"
                 )
 
-            row[
-                "odds_missing_reason"
-            ] = "no_supported_markets"
+            row["odds_missing_reason"] = "no_supported_markets"
 
         elif result == "LOCKED":
             if odds:
                 raise ValueError(
                     "Raw odds request says LOCKED "
-                    "but normalized odds exist for "
-                    f"game_id={game_id}"
+                    "but normalized odds exist "
+                    f"for game_id={game_id}"
                 )
 
-            row[
-                "odds_missing_reason"
-            ] = (
+            row["odds_missing_reason"] = (
                 "locked_before_first_capture"
             )
 
         else:
             raise ValueError(
                 "Unsupported raw odds result "
-                f"for game_id={game_id}: "
-                f"{result!r}"
+                f"for game_id={game_id}: {result!r}"
             )
 
-        output_rows.append(
-            row
-        )
+        output_rows.append(row)
 
     output_rows.sort(
         key=lambda sort_row: (
-            sort_row.get(
-                "game_date",
-                "",
-            ),
-            sort_row.get(
-                "game_time",
-                "",
-            ),
-            sort_row.get(
-                "away_team",
-                "",
-            ),
-            sort_row.get(
-                "home_team",
-                "",
-            ),
+            sort_row.get("game_date", ""),
+            sort_row.get("game_time", ""),
+            sort_row.get("away_team", ""),
+            sort_row.get("home_team", ""),
         )
     )
 
-    return (
-        output_rows,
-        locked_preserved,
-    )
+    return output_rows, locked_preserved
 
 
 def _stage1_validate_weekly_target_fields(
@@ -1801,39 +1401,68 @@ def _stage1_validate_weekly_target_fields(
 ) -> str:
     if str(row.get("season", "")).strip() != str(season):
         raise ValueError(
-            f"Weekly schedule output season mismatch for game_id={game_id}"
-        )
-    if str(row.get("season_type", "")).strip() != str(season_type):
-        raise ValueError(
-            f"Weekly schedule output season_type mismatch for game_id={game_id}"
-        )
-    if str(row.get("week", "")).strip() != str(week):
-        raise ValueError(
-            f"Weekly schedule output week mismatch for game_id={game_id}"
+            "Weekly schedule output season mismatch "
+            f"for game_id={game_id}"
         )
 
-    for field in ("game_date", "game_time", "away_team", "home_team"):
-        if str(row.get(field, "")).strip() != str(target.get(field, "")).strip():
+    if str(row.get("season_type", "")).strip() != str(season_type):
+        raise ValueError(
+            "Weekly schedule output season_type mismatch "
+            f"for game_id={game_id}"
+        )
+
+    if str(row.get("week", "")).strip() != str(week):
+        raise ValueError(
+            "Weekly schedule output week mismatch "
+            f"for game_id={game_id}"
+        )
+
+    for field in (
+        "game_date",
+        "game_time",
+        "away_team",
+        "home_team",
+    ):
+        if (
+            str(row.get(field, "")).strip()
+            != str(target.get(field, "")).strip()
+        ):
             raise ValueError(
-                f"Weekly schedule output {field} mismatch for game_id={game_id}"
+                f"Weekly schedule output {field} mismatch "
+                f"for game_id={game_id}"
             )
 
     expected_kickoff = kickoff_iso(target)
+
     if str(row.get("kickoff_utc", "")).strip() != expected_kickoff:
         raise ValueError(
-            f"Weekly schedule output kickoff_utc mismatch for game_id={game_id}"
-        )
-    expected_locked = "1" if game_is_locked(target, now_utc) else "0"
-    if str(row.get("game_locked", "")).strip() != expected_locked:
-        raise ValueError(
-            f"Weekly schedule output game_locked mismatch for game_id={game_id}"
-        )
-    provider_game_id = str(row.get("odds_provider_game_id", "")).strip()
-    if provider_game_id != game_id:
-        raise ValueError(
-            "Weekly schedule output odds_provider_game_id must equal exact game_id "
+            "Weekly schedule output kickoff_utc mismatch "
             f"for game_id={game_id}"
         )
+
+    expected_locked = (
+        "1"
+        if game_is_locked(target, now_utc)
+        else "0"
+    )
+
+    if str(row.get("game_locked", "")).strip() != expected_locked:
+        raise ValueError(
+            "Weekly schedule output game_locked mismatch "
+            f"for game_id={game_id}"
+        )
+
+    provider_game_id = str(
+        row.get("odds_provider_game_id", "")
+    ).strip()
+
+    if provider_game_id != game_id:
+        raise ValueError(
+            "Weekly schedule output odds_provider_game_id "
+            "must equal exact game_id "
+            f"for game_id={game_id}"
+        )
+
     return expected_kickoff
 
 
@@ -1844,31 +1473,43 @@ def _stage1_validate_weekly_odds_fields(
     target: dict[str, str],
     expected_kickoff: str,
 ) -> None:
-    odds_available = str(row.get("odds_available", "")).strip()
+    odds_available = str(
+        row.get("odds_available", "")
+    ).strip()
+
     if odds_available not in {"0", "1"}:
         raise ValueError(
-            "Weekly schedule output has invalid odds_available for "
-            f"game_id={game_id}: {odds_available!r}"
+            "Weekly schedule output has invalid odds_available "
+            f"for game_id={game_id}: {odds_available!r}"
         )
-    missing_reason = str(row.get("odds_missing_reason", "")).strip()
+
+    missing_reason = str(
+        row.get("odds_missing_reason", "")
+    ).strip()
+
     if missing_reason not in VALID_MISSING_REASONS:
         raise ValueError(
-            "Weekly schedule output has invalid odds_missing_reason for "
-            f"game_id={game_id}: {missing_reason!r}"
+            "Weekly schedule output has invalid odds_missing_reason "
+            f"for game_id={game_id}: {missing_reason!r}"
         )
 
     bookmaker = str(row.get("bookmaker", "")).strip()
+
     if odds_available == "1":
         if missing_reason:
             raise ValueError(
-                "Weekly schedule row with odds_available=1 has a missing reason "
+                "Weekly schedule row with odds_available=1 "
+                "has a missing reason "
                 f"for game_id={game_id}"
             )
+
         if not bookmaker:
             raise ValueError(
-                "Weekly schedule row with odds_available=1 has blank bookmaker "
+                "Weekly schedule row with odds_available=1 "
+                "has blank bookmaker "
                 f"for game_id={game_id}"
             )
+
         if not any(
             str(row.get(field, "")).strip()
             for field in (
@@ -1880,33 +1521,48 @@ def _stage1_validate_weekly_odds_fields(
             )
         ):
             raise ValueError(
-                "Weekly schedule row marked odds_available=1 has no market values "
+                "Weekly schedule row marked odds_available=1 "
+                "has no market values "
                 f"for game_id={game_id}"
             )
+
         expected_home = str(target["home_team"]).strip()
         expected_away = str(target["away_team"]).strip()
+
         if str(row.get("odds_home_team", "")).strip() != expected_home:
             raise ValueError(
-                f"Weekly schedule odds_home_team mismatch for game_id={game_id}"
+                "Weekly schedule odds_home_team mismatch "
+                f"for game_id={game_id}"
             )
+
         if str(row.get("odds_away_team", "")).strip() != expected_away:
             raise ValueError(
-                f"Weekly schedule odds_away_team mismatch for game_id={game_id}"
+                "Weekly schedule odds_away_team mismatch "
+                f"for game_id={game_id}"
             )
-        commence_time = str(row.get("commence_time", "")).strip()
+
+        commence_time = str(
+            row.get("commence_time", "")
+        ).strip()
+
         if str(row.get("game_locked", "")).strip() == "1":
             parse_aware_iso(
                 commence_time,
-                f"preserved locked odds commence_time for game_id={game_id}",
+                "preserved locked odds commence_time "
+                f"for game_id={game_id}",
             )
+
         elif commence_time != expected_kickoff:
             raise ValueError(
-                f"Weekly schedule commence_time mismatch for game_id={game_id}"
+                "Weekly schedule commence_time mismatch "
+                f"for game_id={game_id}"
             )
+
     elif not missing_reason:
         raise ValueError(
-            "Weekly schedule row with odds_available=0 has blank "
-            f"odds_missing_reason for game_id={game_id}"
+            "Weekly schedule row with odds_available=0 "
+            "has blank odds_missing_reason "
+            f"for game_id={game_id}"
         )
 
 
@@ -1921,46 +1577,68 @@ def validate_output_rows(
 ) -> None:
     if len(output_rows) != len(target_rows):
         raise ValueError(
-            "Weekly schedule output row count does not match target schedule. "
-            f"output={len(output_rows)}, target={len(target_rows)}"
+            "Weekly schedule output row count does not match "
+            "target schedule. "
+            f"output={len(output_rows)}, "
+            f"target={len(target_rows)}"
         )
 
     target_by_id = {
-        str(row["game_id"]).strip(): row for row in target_rows
+        str(row["game_id"]).strip(): row
+        for row in target_rows
     }
+
     output_ids: set[str] = set()
+
     for index, row in enumerate(output_rows):
         missing_columns = [
-            column for column in OUTPUT_COLUMNS if column not in row
+            column
+            for column in OUTPUT_COLUMNS
+            if column not in row
         ]
+
         if missing_columns:
             raise ValueError(
-                f"Weekly schedule output row {index} missing columns: {missing_columns}"
+                f"Weekly schedule output row {index} "
+                f"missing columns: {missing_columns}"
             )
+
         game_id = str(row.get("game_id", "")).strip()
+
         if not game_id:
             raise ValueError(
-                f"Weekly schedule output row {index} has blank game_id"
+                f"Weekly schedule output row {index} "
+                "has blank game_id"
             )
+
         if game_id in output_ids:
             raise ValueError(
-                f"Weekly schedule output contains duplicate game_id={game_id}"
+                "Weekly schedule output contains "
+                f"duplicate game_id={game_id}"
             )
+
         output_ids.add(game_id)
+
         if game_id not in target_by_id:
             raise ValueError(
-                f"Weekly schedule output contains foreign game_id={game_id}"
+                "Weekly schedule output contains "
+                f"foreign game_id={game_id}"
             )
+
         target = target_by_id[game_id]
-        expected_kickoff = _stage1_validate_weekly_target_fields(
-            row,
-            game_id=game_id,
-            target=target,
-            season=season,
-            season_type=season_type,
-            week=week,
-            now_utc=now_utc,
+
+        expected_kickoff = (
+            _stage1_validate_weekly_target_fields(
+                row,
+                game_id=game_id,
+                target=target,
+                season=season,
+                season_type=season_type,
+                week=week,
+                now_utc=now_utc,
+            )
         )
+
         _stage1_validate_weekly_odds_fields(
             row,
             game_id=game_id,
@@ -1970,10 +1648,9 @@ def validate_output_rows(
 
     if output_ids != set(target_by_id):
         raise ValueError(
-            "Weekly schedule output game IDs do not exactly match configured "
-            "target schedule"
+            "Weekly schedule output game IDs do not exactly "
+            "match configured target schedule"
         )
-
 
 
 def write_csv_atomic(
@@ -1985,6 +1662,7 @@ def write_csv_atomic(
         rows,
         OUTPUT_COLUMNS,
     )
+
 
 def read_all_locked_weekly(
     path: Path,
@@ -2008,140 +1686,83 @@ def read_all_locked_weekly(
     )
 
     target_by_id = {
-        str(
-            row["game_id"]
-        ).strip(): row
+        str(row["game_id"]).strip(): row
         for row in target_rows
     }
 
-    existing: dict[
-        str,
-        dict[str, str],
-    ] = {}
+    existing: dict[str, dict[str, str]] = {}
 
-    for index, row in enumerate(
-        rows
-    ):
-        game_id = str(
-            row.get(
-                "game_id",
-                "",
-            )
-        ).strip()
+    for index, row in enumerate(rows):
+        game_id = str(row.get("game_id", "")).strip()
 
         if not game_id:
             raise ValueError(
                 "Existing locked weekly schedule "
-                "contains blank game_id at "
-                f"row {index}"
+                f"contains blank game_id at row {index}"
             )
 
         if game_id in existing:
             raise ValueError(
                 "Existing locked weekly schedule "
-                "contains duplicate game_id="
-                f"{game_id}"
+                f"contains duplicate game_id={game_id}"
             )
 
-        target = target_by_id.get(
-            game_id
-        )
+        target = target_by_id.get(game_id)
 
         if target is None:
             raise ValueError(
                 "Existing locked weekly schedule "
-                "contains out-of-scope game_id="
-                f"{game_id}"
+                f"contains out-of-scope game_id={game_id}"
             )
 
-        if str(
-            row.get(
-                "season",
-                "",
-            )
-        ).strip() != str(season):
+        if str(row.get("season", "")).strip() != str(season):
             raise ValueError(
                 "Existing locked weekly schedule "
-                "season mismatch for "
-                f"game_id={game_id}"
+                f"season mismatch for game_id={game_id}"
             )
 
-        if str(
-            row.get(
-                "season_type",
-                "",
-            )
-        ).strip() != str(season_type):
+        if str(row.get("season_type", "")).strip() != str(season_type):
             raise ValueError(
                 "Existing locked weekly schedule "
-                "season_type mismatch for "
-                f"game_id={game_id}"
+                f"season_type mismatch for game_id={game_id}"
             )
 
-        if str(
-            row.get(
-                "week",
-                "",
-            )
-        ).strip() != str(week):
+        if str(row.get("week", "")).strip() != str(week):
             raise ValueError(
                 "Existing locked weekly schedule "
-                "week mismatch for "
-                f"game_id={game_id}"
+                f"week mismatch for game_id={game_id}"
             )
 
-        for field in (
-            "away_team",
-            "home_team",
-        ):
-            if str(
-                row.get(
-                    field,
-                    "",
-                )
-            ).strip() != str(
-                target.get(
-                    field,
-                    "",
-                )
-            ).strip():
+        for field in ("away_team", "home_team"):
+            if (
+                str(row.get(field, "")).strip()
+                != str(target.get(field, "")).strip()
+            ):
                 raise ValueError(
                     "Existing locked weekly schedule "
-                    f"{field} mismatch for "
-                    f"game_id={game_id}"
+                    f"{field} mismatch for game_id={game_id}"
                 )
 
         odds_available = str(
-            row.get(
-                "odds_available",
-                "",
-            )
+            row.get("odds_available", "")
         ).strip()
 
-        if odds_available not in {
-            "0",
-            "1",
-        }:
+        if odds_available not in {"0", "1"}:
             raise ValueError(
                 "Existing locked weekly schedule "
                 "contains invalid odds_available "
-                f"for game_id={game_id}: "
-                f"{odds_available!r}"
+                f"for game_id={game_id}: {odds_available!r}"
             )
 
-        existing[
-            game_id
-        ] = row
+        existing[game_id] = row
 
     if set(existing) != set(target_by_id):
         missing = sorted(
-            set(target_by_id)
-            - set(existing)
+            set(target_by_id) - set(existing)
         )
 
         extra = sorted(
-            set(existing)
-            - set(target_by_id)
+            set(existing) - set(target_by_id)
         )
 
         raise ValueError(
@@ -2164,42 +1785,24 @@ def validate_all_locked_output(
     week: int,
     now_utc: datetime,
 ) -> None:
-    validation_rows: list[
-        dict[str, str]
-    ] = []
+    validation_rows: list[dict[str, str]] = []
 
     for row in output_rows:
-        candidate = dict(
-            row
-        )
+        candidate = dict(row)
 
-        if candidate.get(
-            "odds_available"
-        ) == "1":
+        if candidate.get("odds_available") == "1":
             parse_aware_iso(
-                candidate.get(
-                    "commence_time",
-                    "",
-                ),
-                (
-                    "preserved locked odds "
-                    "commence_time for "
-                    f"game_id={candidate.get('game_id', '')}"
-                ),
+                candidate.get("commence_time", ""),
+                "preserved locked odds "
+                "commence_time for "
+                f"game_id={candidate.get('game_id', '')}",
             )
 
-            candidate[
-                "commence_time"
-            ] = str(
-                candidate.get(
-                    "kickoff_utc",
-                    "",
-                )
+            candidate["commence_time"] = str(
+                candidate.get("kickoff_utc", "")
             ).strip()
 
-        validation_rows.append(
-            candidate
-        )
+        validation_rows.append(candidate)
 
     validate_output_rows(
         output_rows=validation_rows,
@@ -2216,27 +1819,19 @@ def all_locked_metrics(
 ) -> dict[str, int]:
     return {
         "rows_with_odds": sum(
-            row.get(
-                "odds_available"
-            ) == "1"
+            row.get("odds_available") == "1"
             for row in rows
         ),
         "rows_no_odds_returned": sum(
-            row.get(
-                "odds_missing_reason"
-            ) == "no_odds_returned"
+            row.get("odds_missing_reason") == "no_odds_returned"
             for row in rows
         ),
         "rows_no_supported_markets": sum(
-            row.get(
-                "odds_missing_reason"
-            ) == "no_supported_markets"
+            row.get("odds_missing_reason") == "no_supported_markets"
             for row in rows
         ),
         "rows_locked_before_first_capture": sum(
-            row.get(
-                "odds_missing_reason"
-            ) == "locked_before_first_capture"
+            row.get("odds_missing_reason") == "locked_before_first_capture"
             for row in rows
         ),
     }
@@ -2253,13 +1848,8 @@ def maybe_publish_all_locked_week(
     now_utc: datetime,
     output_path: Path,
 ) -> int | None:
-    all_locked = bool(
-        target_rows
-    ) and all(
-        game_is_locked(
-            row,
-            now_utc,
-        )
+    all_locked = bool(target_rows) and all(
+        game_is_locked(row, now_utc)
         for row in target_rows
     )
 
@@ -2272,22 +1862,15 @@ def maybe_publish_all_locked_week(
         "data and refreshing schedule metadata only."
     )
 
-    report.add_input(
-        output_path
-    )
+    report.add_input(output_path)
+    report.add_output(output_path)
 
-    report.add_output(
-        output_path
-    )
-
-    existing_weekly = (
-        read_all_locked_weekly(
-            output_path,
-            target_rows,
-            season=season,
-            season_type=season_type,
-            week=week,
-        )
+    existing_weekly = read_all_locked_weekly(
+        output_path,
+        target_rows,
+        season=season,
+        season_type=season_type,
+        week=week,
     )
 
     (
@@ -2301,9 +1884,7 @@ def maybe_publish_all_locked_week(
         now_utc=now_utc,
     )
 
-    if locked_preserved != len(
-        target_rows
-    ):
+    if locked_preserved != len(target_rows):
         raise RuntimeError(
             "All-locked weekly preservation did not "
             "preserve every target game. "
@@ -2320,61 +1901,52 @@ def maybe_publish_all_locked_week(
         now_utc=now_utc,
     )
 
-    metrics = all_locked_metrics(
-        output_rows
-    )
+    metrics = all_locked_metrics(output_rows)
 
     report.set_rows(
-        rows_in=len(
-            target_rows
-        ),
+        rows_in=len(target_rows),
     )
 
-    report.update_details(
-        {
-            "snapshot_id": "",
-            "snapshot_fetched_at": "",
-            "schedule_rows_loaded": len(
-                schedule_rows
-            ),
-            "target_schedule_rows": len(
-                target_rows
-            ),
-            "raw_odds_events_loaded": 0,
-            "raw_odds_objects_loaded": 0,
-            "odds_csv_rows_loaded": 0,
-            "existing_weekly_rows": len(
-                existing_weekly
-            ),
-            "request_result_counts": {},
-            "rows_with_odds": metrics[
-                "rows_with_odds"
-            ],
-            "rows_no_odds_returned": metrics[
-                "rows_no_odds_returned"
-            ],
-            "rows_no_supported_markets": metrics[
-                "rows_no_supported_markets"
-            ],
-            "rows_locked_before_first_capture": metrics[
-                "rows_locked_before_first_capture"
-            ],
-            "locked_games": len(
-                target_rows
-            ),
-            "locked_rows_preserved": (
-                locked_preserved
-            ),
-            "odds_snapshot_skipped": True,
-            "odds_snapshot_skip_reason": (
-                "all_target_games_locked"
-            ),
-            "output_rows": len(
-                output_rows
-            ),
-            "output_modified": False,
-        }
-    )
+    report.update_details({
+        "snapshot_id":
+            "",
+        "snapshot_fetched_at":
+            "",
+        "schedule_rows_loaded":
+            len(schedule_rows),
+        "target_schedule_rows":
+            len(target_rows),
+        "raw_odds_events_loaded":
+            0,
+        "raw_odds_objects_loaded":
+            0,
+        "odds_csv_rows_loaded":
+            0,
+        "existing_weekly_rows":
+            len(existing_weekly),
+        "request_result_counts":
+            {},
+        "rows_with_odds":
+            metrics["rows_with_odds"],
+        "rows_no_odds_returned":
+            metrics["rows_no_odds_returned"],
+        "rows_no_supported_markets":
+            metrics["rows_no_supported_markets"],
+        "rows_locked_before_first_capture":
+            metrics["rows_locked_before_first_capture"],
+        "locked_games":
+            len(target_rows),
+        "locked_rows_preserved":
+            locked_preserved,
+        "odds_snapshot_skipped":
+            True,
+        "odds_snapshot_skip_reason":
+            "all_target_games_locked",
+        "output_rows":
+            len(output_rows),
+        "output_modified":
+            False,
+    })
 
     write_csv_atomic(
         output_path,
@@ -2382,19 +1954,13 @@ def maybe_publish_all_locked_week(
     )
 
     report.set_rows(
-        rows_out=len(
-            output_rows
-        ),
+        rows_out=len(output_rows),
     )
 
-    report.update_details(
-        {
-            "output_modified": True,
-            "output_path": str(
-                output_path
-            ),
-        }
-    )
+    report.update_details({
+        "output_modified": True,
+        "output_path": str(output_path),
+    })
 
     print(
         "build_weekly_schedule.py completed "
@@ -2407,22 +1973,10 @@ def maybe_publish_all_locked_week(
         f"week={week}"
     )
 
-    print(
-        f"rows_written={len(output_rows)}"
-    )
-
-    print(
-        "locked_rows_preserved="
-        f"{locked_preserved}"
-    )
-
-    print(
-        "odds_snapshot_skipped=true"
-    )
-
-    print(
-        f"output={output_path}"
-    )
+    print(f"rows_written={len(output_rows)}")
+    print(f"locked_rows_preserved={locked_preserved}")
+    print("odds_snapshot_skipped=true")
+    print(f"output={output_path}")
 
     return 0
 
@@ -2473,33 +2027,70 @@ def main() -> int:
             week,
         )
 
-        report.add_input(
-            schedule_path
+        report.add_input(schedule_path)
+
+        # Keep the complete target set for odds provenance validation.
+        # Only confirmed postseason games may enter the weekly output.
+
+        snapshot_target_rows = target_rows
+
+        (
+            target_rows,
+            deferred_rows,
+        ) = partition_postseason_targets(
+            snapshot_target_rows,
+            season_type,
         )
 
-        now_utc = datetime.now(
-            timezone.utc
+        deferred_ids = sorted(
+            str(row["game_id"]).strip()
+            for row in deferred_rows
         )
+
+        report.update_details({
+            "full_target_schedule_rows":
+                len(snapshot_target_rows),
+            "deferred_unresolved_postseason_games":
+                len(deferred_rows),
+            "deferred_unresolved_game_ids":
+                deferred_ids,
+        })
+
+        if deferred_ids:
+            report.warning(
+                "Deferred postseason games with "
+                "unresolved participants: "
+                + ", ".join(deferred_ids)
+            )
+
+            print(
+                "POSTSEASON DEFERRED | "
+                f"count={len(deferred_ids)} | "
+                f"game_ids={','.join(deferred_ids)}"
+            )
+
+        if not target_rows:
+            raise ValueError(
+                "No confirmed postseason games; "
+                "existing weekly output was not overwritten"
+            )
+
+        now_utc = datetime.now(timezone.utc)
 
         output_path = (
             WEEKLY_DIR
-            / (
-                f"week_{week}_"
-                "CFB_weekly_schedule.csv"
-            )
+            / f"week_{week}_CFB_weekly_schedule.csv"
         )
 
-        locked_result = (
-            maybe_publish_all_locked_week(
-                report=report,
-                target_rows=target_rows,
-                schedule_rows=schedule_rows,
-                season=season,
-                season_type=season_type,
-                week=week,
-                now_utc=now_utc,
-                output_path=output_path,
-            )
+        locked_result = maybe_publish_all_locked_week(
+            report=report,
+            target_rows=target_rows,
+            schedule_rows=schedule_rows,
+            season=season,
+            season_type=season_type,
+            week=week,
+            now_utc=now_utc,
+            output_path=output_path,
         )
 
         if locked_result is not None:
@@ -2510,13 +2101,8 @@ def main() -> int:
             raw_odds_path,
         ) = latest_odds_pair()
 
-        report.add_input(
-            odds_csv_path
-        )
-
-        report.add_input(
-            raw_odds_path
-        )
+        report.add_input(odds_csv_path)
+        report.add_input(raw_odds_path)
 
         odds_rows = read_csv(
             odds_csv_path,
@@ -2524,10 +2110,8 @@ def main() -> int:
             "current normalized CFB odds CSV",
         )
 
-        raw_payload = (
-            load_raw_odds_payload(
-                raw_odds_path
-            )
+        raw_payload = load_raw_odds_payload(
+            raw_odds_path
         )
 
         (
@@ -2537,49 +2121,56 @@ def main() -> int:
         ) = validate_snapshot_provenance(
             odds_rows=odds_rows,
             raw_payload=raw_payload,
-            target_rows=target_rows,
+            target_rows=snapshot_target_rows,
             season=season,
             season_type=season_type,
             week=week,
         )
 
-        odds_summary = (
-            build_odds_summary(
-                odds_rows,
-                target_rows,
-            )
+        # Validate all normalized market summaries before narrowing
+        # the target set. No raw snapshot records are modified.
+
+        full_odds_summary = build_odds_summary(
+            odds_rows,
+            snapshot_target_rows,
         )
+
+        confirmed_ids = {
+            str(row["game_id"]).strip()
+            for row in target_rows
+        }
+
+        request_by_id = {
+            game_id: request
+            for game_id, request in request_by_id.items()
+            if game_id in confirmed_ids
+        }
+
+        odds_summary = {
+            game_id: summary
+            for game_id, summary in full_odds_summary.items()
+            if game_id in confirmed_ids
+        }
 
         output_path = (
             WEEKLY_DIR
-            / (
-                f"week_{week}_"
-                "CFB_weekly_schedule.csv"
-            )
+            / f"week_{week}_CFB_weekly_schedule.csv"
         )
 
         if output_path.exists():
-            report.add_input(
-                output_path
-            )
+            report.add_input(output_path)
 
-        report.add_output(
-            output_path
+        report.add_output(output_path)
+
+        existing_weekly = read_existing_weekly(
+            output_path,
+            target_rows,
+            season,
+            season_type,
+            week,
         )
 
-        existing_weekly = (
-            read_existing_weekly(
-                output_path,
-                target_rows,
-                season,
-                season_type,
-                week,
-            )
-        )
-
-        now_utc = datetime.now(
-            timezone.utc
-        )
+        now_utc = datetime.now(timezone.utc)
 
         (
             output_rows,
@@ -2601,132 +2192,107 @@ def main() -> int:
             now_utc=now_utc,
         )
 
+        # Final postseason guard: no unresolved matchup may be
+        # published to the downstream weekly prediction schedule.
+
+        if season_type == 3:
+            _, unexpected_unresolved = (
+                partition_postseason_targets(
+                    output_rows,
+                    season_type,
+                )
+            )
+
+            if unexpected_unresolved:
+                raise RuntimeError(
+                    "Weekly output contains unresolved postseason games: "
+                    + ", ".join(
+                        str(row.get("game_id", ""))
+                        for row in unexpected_unresolved
+                    )
+                )
+
         matched_with_odds = sum(
             1
             for row in output_rows
-            if row.get(
-                "odds_available"
-            ) == "1"
+            if row.get("odds_available") == "1"
         )
 
         no_odds_returned = sum(
             1
             for row in output_rows
-            if row.get(
-                "odds_missing_reason"
-            ) == "no_odds_returned"
+            if row.get("odds_missing_reason") == "no_odds_returned"
         )
 
         no_supported_markets = sum(
             1
             for row in output_rows
-            if row.get(
-                "odds_missing_reason"
-            ) == "no_supported_markets"
+            if row.get("odds_missing_reason") == "no_supported_markets"
         )
 
         locked_before_capture = sum(
             1
             for row in output_rows
-            if row.get(
-                "odds_missing_reason"
-            ) == (
-                "locked_before_first_capture"
-            )
+            if row.get("odds_missing_reason") == "locked_before_first_capture"
         )
 
         locked_games = sum(
             1
             for row in output_rows
-            if row.get(
-                "game_locked"
-            ) == "1"
+            if row.get("game_locked") == "1"
         )
 
-        request_result_counts: dict[
-            str,
-            int,
-        ] = {}
+        request_result_counts: dict[str, int] = {}
 
         for request in request_by_id.values():
             result = str(
-                request.get(
-                    "result",
-                    "",
-                )
+                request.get("result", "")
             ).strip()
 
-            request_result_counts[
-                result
-            ] = (
-                request_result_counts.get(
-                    result,
-                    0,
-                )
-                + 1
+            request_result_counts[result] = (
+                request_result_counts.get(result, 0) + 1
             )
 
         report.set_rows(
-            rows_in=len(
-                target_rows
-            ),
+            rows_in=len(target_rows),
         )
 
-        report.update_details(
-            {
-                "snapshot_id": snapshot_id,
-                "snapshot_fetched_at": (
-                    snapshot_fetched_at
-                ),
-                "schedule_rows_loaded": len(
-                    schedule_rows
-                ),
-                "target_schedule_rows": len(
-                    target_rows
-                ),
-                "raw_odds_events_loaded": len(
-                    raw_payload[
-                        "events"
-                    ]
-                ),
-                "raw_odds_objects_loaded": len(
-                    raw_payload[
-                        "odds"
-                    ]
-                ),
-                "odds_csv_rows_loaded": len(
-                    odds_rows
-                ),
-                "existing_weekly_rows": len(
-                    existing_weekly
-                ),
-                "request_result_counts": (
-                    request_result_counts
-                ),
-                "rows_with_odds": (
-                    matched_with_odds
-                ),
-                "rows_no_odds_returned": (
-                    no_odds_returned
-                ),
-                "rows_no_supported_markets": (
-                    no_supported_markets
-                ),
-                "rows_locked_before_first_capture": (
-                    locked_before_capture
-                ),
-                "locked_games": (
-                    locked_games
-                ),
-                "locked_rows_preserved": (
-                    locked_preserved
-                ),
-                "output_rows": len(
-                    output_rows
-                ),
-                "output_modified": False,
-            }
-        )
+        report.update_details({
+            "snapshot_id":
+                snapshot_id,
+            "snapshot_fetched_at":
+                snapshot_fetched_at,
+            "schedule_rows_loaded":
+                len(schedule_rows),
+            "target_schedule_rows":
+                len(target_rows),
+            "raw_odds_events_loaded":
+                len(raw_payload["events"]),
+            "raw_odds_objects_loaded":
+                len(raw_payload["odds"]),
+            "odds_csv_rows_loaded":
+                len(odds_rows),
+            "existing_weekly_rows":
+                len(existing_weekly),
+            "request_result_counts":
+                request_result_counts,
+            "rows_with_odds":
+                matched_with_odds,
+            "rows_no_odds_returned":
+                no_odds_returned,
+            "rows_no_supported_markets":
+                no_supported_markets,
+            "rows_locked_before_first_capture":
+                locked_before_capture,
+            "locked_games":
+                locked_games,
+            "locked_rows_preserved":
+                locked_preserved,
+            "output_rows":
+                len(output_rows),
+            "output_modified":
+                False,
+        })
 
         write_csv_atomic(
             output_path,
@@ -2734,24 +2300,15 @@ def main() -> int:
         )
 
         report.set_rows(
-            rows_out=len(
-                output_rows
-            ),
+            rows_out=len(output_rows),
         )
 
-        report.update_details(
-            {
-                "output_modified": True,
-                "output_path": str(
-                    output_path
-                ),
-            }
-        )
+        report.update_details({
+            "output_modified": True,
+            "output_path": str(output_path),
+        })
 
-        print(
-            "build_weekly_schedule.py "
-            "completed"
-        )
+        print("build_weekly_schedule.py completed")
 
         print(
             f"season={season} "
@@ -2759,47 +2316,30 @@ def main() -> int:
             f"week={week}"
         )
 
+        print(f"snapshot_id={snapshot_id}")
+
         print(
-            f"snapshot_id={snapshot_id}"
+            f"full_target_games={len(snapshot_target_rows)}"
         )
 
         print(
-            f"rows_written="
-            f"{len(output_rows)}"
+            f"deferred_unresolved_games={len(deferred_rows)}"
         )
 
-        print(
-            f"rows_with_odds="
-            f"{matched_with_odds}"
-        )
+        print(f"rows_written={len(output_rows)}")
+        print(f"rows_with_odds={matched_with_odds}")
+        print(f"rows_no_odds_returned={no_odds_returned}")
 
         print(
-            "rows_no_odds_returned="
-            f"{no_odds_returned}"
+            f"rows_no_supported_markets={no_supported_markets}"
         )
 
-        print(
-            "rows_no_supported_markets="
-            f"{no_supported_markets}"
-        )
-
-        print(
-            f"locked_games={locked_games}"
-        )
-
-        print(
-            "locked_rows_preserved="
-            f"{locked_preserved}"
-        )
-
-        print(
-            f"output={output_path}"
-        )
+        print(f"locked_games={locked_games}")
+        print(f"locked_rows_preserved={locked_preserved}")
+        print(f"output={output_path}")
 
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(
-        main()
-    )
+    raise SystemExit(main())
