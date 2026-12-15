@@ -6,12 +6,12 @@
     "mode": "existing_current_source",
     "output": "docs/win/football/prop_engine/data/current/source/roster_weekly_2026.parquet"
   },
-  "eligible_rows": 1195,
+  "eligible_rows": 1230,
   "games": 15,
-  "ineligible_rows": 1151,
+  "ineligible_rows": 1117,
   "market_exclusion_passed": true,
   "market_features_used": false,
-  "multi_team_reconciliation_count": 6,
+  "multi_team_reconciliation_count": 8,
   "multi_team_reconciliations": [
     {
       "authority": "player_crosswalk_current_team",
@@ -55,10 +55,26 @@
     },
     {
       "authority": "player_crosswalk_current_team",
+      "kept_team": "NE",
+      "player_id": "00-0040022",
+      "removed_teams": [
+        "JAX"
+      ]
+    },
+    {
+      "authority": "player_crosswalk_current_team",
       "kept_team": "MIN",
       "player_id": "00-0041001",
       "removed_teams": [
         "NO"
+      ]
+    },
+    {
+      "authority": "player_crosswalk_current_team",
+      "kept_team": "LAC",
+      "player_id": "00-0041376",
+      "removed_teams": [
+        "NYG"
       ]
     }
   ],
@@ -1482,7 +1498,6 @@
     "00-0040018",
     "00-0040020",
     "00-0040021",
-    "00-0040022",
     "00-0040024",
     "00-0040026",
     "00-0040027",
@@ -2235,7 +2250,6 @@
     "00-0041373",
     "00-0041374",
     "00-0041375",
-    "00-0041376",
     "00-0041377",
     "00-0041378",
     "00-0041379",
@@ -2443,7 +2457,7 @@
     "roster_master": "docs/win/football/nfl/data/master/roster_master.csv",
     "schedule": "docs/win/football/nfl/00_intake/schedule/2026_schedule.csv"
   },
-  "rows": 2346,
+  "rows": 2347,
   "rules": {
     "canonical_player_id": "gsis_id",
     "defensive_requires_depth_or_recent_participation": true,
