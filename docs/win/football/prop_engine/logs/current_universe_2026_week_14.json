@@ -6,12 +6,12 @@
     "mode": "existing_current_source",
     "output": "docs/win/football/prop_engine/data/current/source/roster_weekly_2026.parquet"
   },
-  "eligible_rows": 1230,
+  "eligible_rows": 1285,
   "games": 15,
-  "ineligible_rows": 1117,
+  "ineligible_rows": 1063,
   "market_exclusion_passed": true,
   "market_features_used": false,
-  "multi_team_reconciliation_count": 8,
+  "multi_team_reconciliation_count": 15,
   "multi_team_reconciliations": [
     {
       "authority": "player_crosswalk_current_team",
@@ -19,6 +19,38 @@
       "player_id": "00-0035250",
       "removed_teams": [
         "NYG"
+      ]
+    },
+    {
+      "authority": "player_crosswalk_current_team",
+      "kept_team": "HOU",
+      "player_id": "00-0036981",
+      "removed_teams": [
+        "NE"
+      ]
+    },
+    {
+      "authority": "player_crosswalk_current_team",
+      "kept_team": "MIN",
+      "player_id": "00-0037184",
+      "removed_teams": [
+        "SEA"
+      ]
+    },
+    {
+      "authority": "player_crosswalk_current_team",
+      "kept_team": "LV",
+      "player_id": "00-0038492",
+      "removed_teams": [
+        "TEN"
+      ]
+    },
+    {
+      "authority": "player_crosswalk_current_team",
+      "kept_team": "BUF",
+      "player_id": "00-0038521",
+      "removed_teams": [
+        "MIA"
       ]
     },
     {
@@ -47,6 +79,14 @@
     },
     {
       "authority": "player_crosswalk_current_team",
+      "kept_team": "CAR",
+      "player_id": "00-0039275",
+      "removed_teams": [
+        "CLE"
+      ]
+    },
+    {
+      "authority": "player_crosswalk_current_team",
       "kept_team": "SEA",
       "player_id": "00-0039277",
       "removed_teams": [
@@ -63,10 +103,26 @@
     },
     {
       "authority": "player_crosswalk_current_team",
+      "kept_team": "LAR",
+      "player_id": "00-0040387",
+      "removed_teams": [
+        "DET"
+      ]
+    },
+    {
+      "authority": "player_crosswalk_current_team",
       "kept_team": "MIN",
       "player_id": "00-0041001",
       "removed_teams": [
         "NO"
+      ]
+    },
+    {
+      "authority": "player_crosswalk_current_team",
+      "kept_team": "TEN",
+      "player_id": "00-0041079",
+      "removed_teams": [
+        "TB"
       ]
     },
     {
@@ -696,7 +752,6 @@
     "00-0036973",
     "00-0036974",
     "00-0036980",
-    "00-0036981",
     "00-0036982",
     "00-0036984",
     "00-0036986",
@@ -747,7 +802,6 @@
     "00-0037155",
     "00-0037156",
     "00-0037179",
-    "00-0037184",
     "00-0037190",
     "00-0037191",
     "00-0037192",
@@ -978,7 +1032,6 @@
     "00-0038479",
     "00-0038488",
     "00-0038489",
-    "00-0038492",
     "00-0038493",
     "00-0038494",
     "00-0038496",
@@ -989,7 +1042,6 @@
     "00-0038513",
     "00-0038514",
     "00-0038519",
-    "00-0038521",
     "00-0038523",
     "00-0038535",
     "00-0038541",
@@ -1214,7 +1266,6 @@
     "00-0039265",
     "00-0039266",
     "00-0039267",
-    "00-0039275",
     "00-0039284",
     "00-0039285",
     "00-0039288",
@@ -1699,7 +1750,6 @@
     "00-0040372",
     "00-0040375",
     "00-0040384",
-    "00-0040387",
     "00-0040388",
     "00-0040390",
     "00-0040392",
@@ -2053,7 +2103,6 @@
     "00-0041076",
     "00-0041077",
     "00-0041078",
-    "00-0041079",
     "00-0041080",
     "00-0041081",
     "00-0041083",
@@ -2457,7 +2506,7 @@
     "roster_master": "docs/win/football/nfl/data/master/roster_master.csv",
     "schedule": "docs/win/football/nfl/00_intake/schedule/2026_schedule.csv"
   },
-  "rows": 2347,
+  "rows": 2348,
   "rules": {
     "canonical_player_id": "gsis_id",
     "defensive_requires_depth_or_recent_participation": true,
@@ -2508,7 +2557,7 @@
   ],
   "script": "build_current_universe.py",
   "season": 2026,
-  "skipped_unresolved_count": 5,
+  "skipped_unresolved_count": 6,
   "skipped_unresolved_nonstarters": [
     {
       "depth_backup_flag": 0,
@@ -2526,6 +2575,23 @@
         "master_roster"
       ],
       "team": "BAL"
+    },
+    {
+      "depth_backup_flag": 0,
+      "depth_rank": null,
+      "depth_starter_flag": 0,
+      "espn_ids": [
+        "5164887"
+      ],
+      "player_names": [
+        "Xavier Williams"
+      ],
+      "position": "S",
+      "reason": "no_resolved_or_native_gsis_identity",
+      "sources": [
+        "master_roster"
+      ],
+      "team": "GB"
     },
     {
       "depth_backup_flag": 0,
@@ -2602,7 +2668,7 @@
     "recent_snap_counts": "docs/win/football/prop_engine/data/current/source/snap_counts_2026.parquet",
     "team_master": "docs/win/football/nfl/data/master/team_master.csv"
   },
-  "total_unresolved_skipped_count": 5,
+  "total_unresolved_skipped_count": 6,
   "unresolved_identity_policy": "skip_and_continue",
   "week": 14
 }
