@@ -1,7 +1,11 @@
 {
-  "ambiguous_kicker_teams": [],
+  "ambiguous_kicker_teams": [
+    "NYG"
+  ],
   "audit": {
-    "ambiguous_kicker_teams": [],
+    "ambiguous_kicker_teams": [
+      "NYG"
+    ],
     "current_kick_stats_status": "used",
     "kicker_ambiguity_uncertainty_multiplier": 1.25,
     "kicker_assignments": [
@@ -32,12 +36,12 @@
       {
         "ambiguous": false,
         "committee_player_ids": [],
-        "depth_rank": 2.0,
-        "player_id": "00-0036816",
-        "player_name": "Riley Patterson",
-        "recent_kick_attempts": 23.0,
-        "role_confidence": 0.82,
-        "role_reason": "kicker_best_depth_with_recent_attempts",
+        "depth_rank": 1.0,
+        "player_id": "00-0040074",
+        "player_name": "Tyler Loop",
+        "recent_kick_attempts": 18.0,
+        "role_confidence": 0.97,
+        "role_reason": "kicker_depth_rank_1_with_recent_attempts",
         "team": "BAL",
         "uncertainty_widening_multiplier": 1.0
       },
@@ -282,16 +286,19 @@
         "uncertainty_widening_multiplier": 1.0
       },
       {
-        "ambiguous": false,
-        "committee_player_ids": [],
-        "depth_rank": 2.0,
-        "player_id": "00-0041145",
-        "player_name": "Dominic Zvada",
-        "recent_kick_attempts": 23.0,
-        "role_confidence": 0.82,
-        "role_reason": "kicker_best_depth_with_recent_attempts",
+        "ambiguous": true,
+        "committee_player_ids": [
+          "00-0040530",
+          "00-0041145"
+        ],
+        "depth_rank": 1.0,
+        "player_id": "00-0040530",
+        "player_name": "Ben Sauls",
+        "recent_kick_attempts": 15.0,
+        "role_confidence": 0.6,
+        "role_reason": "kicker_ambiguous_recent_attempts_conflict_with_depth_widen_uncertainty_1.25x",
         "team": "NYG",
-        "uncertainty_widening_multiplier": 1.0
+        "uncertainty_widening_multiplier": 1.25
       },
       {
         "ambiguous": false,
@@ -546,10 +553,10 @@
       },
       {
         "chosen_depth_rank": 1.0,
-        "player_id": "00-0040014",
-        "player_name": "Kyle McCord",
-        "role_confidence": 1.0,
-        "role_reason": "healthy_depth_rank_1_qb",
+        "player_id": "00-0038128",
+        "player_name": "Malik Willis",
+        "role_confidence": 0.85,
+        "role_reason": "qb1_questionable_primary",
         "team": "MIA"
       },
       {
@@ -596,8 +603,8 @@
         "chosen_depth_rank": 1.0,
         "player_id": "00-0039398",
         "player_name": "Joe Milton III",
-        "role_confidence": 1.0,
-        "role_reason": "healthy_depth_rank_1_qb",
+        "role_confidence": 0.85,
+        "role_reason": "qb1_questionable_primary",
         "team": "PHI"
       },
       {
@@ -650,7 +657,7 @@
       }
     ]
   },
-  "committee_roles": 372,
+  "committee_roles": 381,
   "log": "docs/win/football/prop_engine/logs/current_roles_2026_week_15.json",
   "market_exclusion_passed": true,
   "market_features_used": false,
@@ -675,8 +682,8 @@
   },
   "primary_kickers": 32,
   "primary_qbs": 32,
-  "primary_roles": 498,
-  "rows": 1330,
+  "primary_roles": 496,
+  "rows": 1359,
   "script": "select_roles.py",
   "season": 2026,
   "status": "passed",
