@@ -2455,42 +2455,44 @@ def load_existing_output(
             f"expected={OUTPUT_HEADERS}, actual={fieldnames}"
         )
 
-    # A venue correction invalidates the old forecast, not the game itself.
-    # Keep coverage and duplicate checks strict before dropping stale forecasts.
-    ids = [clean(row.get("game_id")) for row in rows]
-    if len(ids) != len(set(ids)) or set(ids) != set(schedule_lookup):
-        raise WeatherValidationError(
-            "Existing weather output has duplicate or mismatched game IDs"
-        )
+    # The weekly schedule can gain confirmed matchups or lose games.
+    # Check every saved ID before filtering, including obsolete rows.
+    saved: dict[str, dict[str, str]] = {}
+    for line_number, row in enumerate(rows, start=2):
+        game_id = str(positive_int(
+            row.get("game_id"),
+            label=f"existing weather game_id row {line_number}",
+        ))
+        if game_id in saved:
+            raise WeatherValidationError(
+                f"Duplicate existing weather game_id={game_id} at row {line_number}"
+            )
+        saved[game_id] = row
 
-    stale_ids = {
-        game_id
-        for game_id, row in zip(ids, rows)
-        if clean(row.get("stadium"))
-        != clean(schedule_lookup[game_id].get("stadium"))
-    }
-    retained = [
-        row for row in rows if clean(row.get("game_id")) not in stale_ids
-    ]
+    for game_id in sorted(saved.keys() - schedule_lookup.keys()):
+        print(f"Excluding weather for game outside current schedule: game_id={game_id}")
+    for game_id in sorted(schedule_lookup.keys() - saved.keys()):
+        print(f"No saved weather for scheduled game: game_id={game_id}")
+
+    retained: dict[str, dict[str, str]] = {}
+    for game_id, row in saved.items():
+        game = schedule_lookup.get(game_id)
+        if game is None:
+            continue
+        if clean(row.get("stadium")) != clean(game.get("stadium")):
+            print(f"Invalidating stale weather forecast after venue change: game_id={game_id}")
+            continue
+        retained[game_id] = row
+
+    # Only prior forecasts need validation here. Publication still requires
+    # complete coverage of the current schedule.
     validate_output_rows(
-        retained,
-        schedule_lookup={
-            key: value for key, value in schedule_lookup.items()
-            if key not in stale_ids
-        },
-        travel_lookup={
-            key: value for key, value in travel_lookup.items()
-            if key not in stale_ids
-        },
+        list(retained.values()),
+        schedule_lookup={key: schedule_lookup[key] for key in retained},
+        travel_lookup={key: travel_lookup[key] for key in retained},
         strict_blank_timestamp=False,
     )
-    for game_id in sorted(stale_ids):
-        print(f"Invalidating stale weather forecast after venue change: game_id={game_id}")
-
-    return {
-        clean(row.get("game_id")): row
-        for row in retained
-    }
+    return retained
 
 
 def weather_is_exposed(
