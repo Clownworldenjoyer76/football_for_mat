@@ -1,11 +1,7 @@
 {
-  "ambiguous_kicker_teams": [
-    "NYG"
-  ],
+  "ambiguous_kicker_teams": [],
   "audit": {
-    "ambiguous_kicker_teams": [
-      "NYG"
-    ],
+    "ambiguous_kicker_teams": [],
     "current_kick_stats_status": "used",
     "kicker_ambiguity_uncertainty_multiplier": 1.25,
     "kicker_assignments": [
@@ -286,19 +282,16 @@
         "uncertainty_widening_multiplier": 1.0
       },
       {
-        "ambiguous": true,
-        "committee_player_ids": [
-          "00-0040530",
-          "00-0041145"
-        ],
+        "ambiguous": false,
+        "committee_player_ids": [],
         "depth_rank": 1.0,
         "player_id": "00-0040530",
         "player_name": "Ben Sauls",
         "recent_kick_attempts": 15.0,
-        "role_confidence": 0.6,
-        "role_reason": "kicker_ambiguous_recent_attempts_conflict_with_depth_widen_uncertainty_1.25x",
+        "role_confidence": 0.97,
+        "role_reason": "kicker_depth_rank_1_with_recent_attempts",
         "team": "NYG",
-        "uncertainty_widening_multiplier": 1.25
+        "uncertainty_widening_multiplier": 1.0
       },
       {
         "ambiguous": false,
@@ -327,12 +320,12 @@
       {
         "ambiguous": false,
         "committee_player_ids": [],
-        "depth_rank": 1.0,
-        "player_id": "00-0031136",
-        "player_name": "Chris Boswell",
+        "depth_rank": 2.0,
+        "player_id": "00-0034084",
+        "player_name": "Mike Badgley",
         "recent_kick_attempts": 17.0,
-        "role_confidence": 0.97,
-        "role_reason": "kicker_depth_rank_1_with_recent_attempts",
+        "role_confidence": 0.82,
+        "role_reason": "kicker_best_depth_with_recent_attempts",
         "team": "PIT",
         "uncertainty_widening_multiplier": 1.0
       },
@@ -403,8 +396,8 @@
         "chosen_depth_rank": 1.0,
         "player_id": "00-0039577",
         "player_name": "Kedon Slovis",
-        "role_confidence": 1.0,
-        "role_reason": "healthy_depth_rank_1_qb",
+        "role_confidence": 0.85,
+        "role_reason": "qb1_questionable_primary",
         "team": "ARI"
       },
       {
@@ -555,8 +548,8 @@
         "chosen_depth_rank": 1.0,
         "player_id": "00-0038128",
         "player_name": "Malik Willis",
-        "role_confidence": 0.85,
-        "role_reason": "qb1_questionable_primary",
+        "role_confidence": 1.0,
+        "role_reason": "healthy_depth_rank_1_qb",
         "team": "MIA"
       },
       {
@@ -603,16 +596,16 @@
         "chosen_depth_rank": 1.0,
         "player_id": "00-0039398",
         "player_name": "Joe Milton III",
-        "role_confidence": 0.85,
-        "role_reason": "qb1_questionable_primary",
+        "role_confidence": 1.0,
+        "role_reason": "healthy_depth_rank_1_qb",
         "team": "PHI"
       },
       {
         "chosen_depth_rank": 1.0,
         "player_id": "00-0034771",
         "player_name": "Mason Rudolph",
-        "role_confidence": 1.0,
-        "role_reason": "healthy_depth_rank_1_qb",
+        "role_confidence": 0.85,
+        "role_reason": "qb1_questionable_primary",
         "team": "PIT"
       },
       {
@@ -657,7 +650,7 @@
       }
     ]
   },
-  "committee_roles": 381,
+  "committee_roles": 359,
   "log": "docs/win/football/prop_engine/logs/current_roles_2026_week_15.json",
   "market_exclusion_passed": true,
   "market_features_used": false,
@@ -682,8 +675,8 @@
   },
   "primary_kickers": 32,
   "primary_qbs": 32,
-  "primary_roles": 496,
-  "rows": 1359,
+  "primary_roles": 490,
+  "rows": 1269,
   "script": "select_roles.py",
   "season": 2026,
   "status": "passed",
