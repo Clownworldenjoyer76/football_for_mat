@@ -31,7 +31,7 @@ import pandas as pd
 import yaml
 
 
-SCRIPT_VERSION = "cfb-results-reports-v4-continuous-weeks-2026-12-14"
+SCRIPT_VERSION = "cfb-results-reports-v5-market-units-2026-12-21"
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 CFB_ROOT = SCRIPT_DIR.parents[1]
@@ -556,29 +556,42 @@ def validate_generated(
                 "Generated summary Selected total does not match work_cfb.csv"
             )
 
-        input_units = float(
-            pd.to_numeric(
-                work["bet_units"],
-                errors="coerce",
-            )
-            .dropna()
-            .sum()
-        )
+        # Each market is published to four decimal places. Validate at
+        # that precision before any rounding differences can accumulate.
+        keys = ["league", "season", "market_type"]
+        expected = {}
+        for key, group in work.groupby(keys, dropna=False, sort=False):
+            units = pd.to_numeric(group["bet_units"], errors="coerce").dropna()
+            expected[tuple(map(str, key))] = (len(group), round(float(units.sum()), 4))
 
-        report_units = sum(
-            required_float(value, "generated units")
-            for value in top["units"]
-        )
+        seen = set()
+        for _, row in top.iterrows():
+            market = tuple(row[column] for column in keys)
+            if market in seen:
+                raise RuntimeError(f"Duplicate generated summary group: {market}")
+            if market not in expected:
+                raise RuntimeError(f"Unexpected generated summary group: {market}")
+            seen.add(market)
 
-        if not math.isclose(
-            input_units,
-            report_units,
-            rel_tol=0.0,
-            abs_tol=1e-4,
-        ):
-            raise RuntimeError(
-                "Generated summary units do not match work_cfb.csv"
-            )
+            expected_count, expected_units = expected[market]
+            actual_count = required_int(row["Selected"], "generated Selected")
+            if actual_count != expected_count:
+                raise RuntimeError(
+                    f"Generated summary Selected mismatch for {market}: "
+                    f"expected={expected_count}, actual={actual_count}"
+                )
+
+            actual_units = required_float(row["units"], "generated units")
+            if actual_units != expected_units:
+                raise RuntimeError(
+                    f"Generated summary units mismatch for {market} vs work_cfb.csv: "
+                    f"expected={expected_units:.4f}, actual={actual_units}, "
+                    f"difference={actual_units - expected_units:+.12g}"
+                )
+
+        missing = expected.keys() - seen
+        if missing:
+            raise RuntimeError(f"Missing generated summary groups: {sorted(missing)}")
 
     elif not top.empty:
         raise RuntimeError(
