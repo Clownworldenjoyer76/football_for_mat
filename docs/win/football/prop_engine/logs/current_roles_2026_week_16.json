@@ -380,19 +380,17 @@
       {
         "ambiguous": false,
         "committee_player_ids": [],
-        "depth_rank": null,
-        "player_id": "",
-        "player_name": "",
-        "recent_kick_attempts": 0.0,
-        "role_confidence": 0.0,
-        "role_reason": "no_eligible_kicker",
+        "depth_rank": 1.0,
+        "player_id": "00-0036816",
+        "player_name": "Riley Patterson",
+        "recent_kick_attempts": 23.0,
+        "role_confidence": 0.97,
+        "role_reason": "kicker_depth_rank_1_with_recent_attempts",
         "team": "WSH",
         "uncertainty_widening_multiplier": 1.0
       }
     ],
-    "missing_eligible_kicker_teams": [
-      "WSH"
-    ],
+    "missing_eligible_kicker_teams": [],
     "qb_assignments": [
       {
         "chosen_depth_rank": 1.0,
@@ -403,11 +401,11 @@
         "team": "ARI"
       },
       {
-        "chosen_depth_rank": 1.0,
+        "chosen_depth_rank": 2.0,
         "player_id": "00-0027973",
         "player_name": "Andy Dalton",
-        "role_confidence": 1.0,
-        "role_reason": "healthy_depth_rank_1_qb",
+        "role_confidence": 0.9,
+        "role_reason": "qb_promoted_after_higher_depth_qb_ineligible",
         "team": "ATL"
       },
       {
@@ -446,8 +444,8 @@
         "chosen_depth_rank": 1.0,
         "player_id": "00-0036442",
         "player_name": "Joe Burrow",
-        "role_confidence": 1.0,
-        "role_reason": "healthy_depth_rank_1_qb",
+        "role_confidence": 0.85,
+        "role_reason": "qb1_questionable_primary",
         "team": "CIN"
       },
       {
@@ -652,7 +650,7 @@
       }
     ]
   },
-  "committee_roles": 387,
+  "committee_roles": 385,
   "log": "docs/win/football/prop_engine/logs/current_roles_2026_week_16.json",
   "market_exclusion_passed": true,
   "market_features_used": false,
@@ -661,9 +659,7 @@
     "passed": true,
     "validator": "docs/win/football/prop_engine/scripts/validate/audit_market_exclusion.py"
   },
-  "missing_eligible_kicker_teams": [
-    "WSH"
-  ],
+  "missing_eligible_kicker_teams": [],
   "output": "docs/win/football/prop_engine/data/current/2026_week_16_roles.parquet",
   "policy": {
     "ambiguous_kicker_reduces_confidence": true,
@@ -677,10 +673,10 @@
     "qb1_ineligible_promotes_next_eligible": true,
     "unresolved_qb_starter_fails": true
   },
-  "primary_kickers": 31,
+  "primary_kickers": 32,
   "primary_qbs": 32,
-  "primary_roles": 513,
-  "rows": 1369,
+  "primary_roles": 515,
+  "rows": 1375,
   "script": "select_roles.py",
   "season": 2026,
   "status": "passed",

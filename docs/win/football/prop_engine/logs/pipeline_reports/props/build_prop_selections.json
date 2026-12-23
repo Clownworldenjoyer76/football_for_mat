@@ -1,7 +1,7 @@
 {
   "schema_version": "2.0",
-  "run_id": "github-51060073318-attempt-1",
-  "status": "SUCCESS",
+  "run_id": "github-51304248578-attempt-1",
+  "status": "WARNING",
   "exit_code": 0,
   "pipeline": "NFL Prop Engine",
   "league": "NFL",
@@ -9,22 +9,22 @@
   "script": "build_prop_selections.py",
   "script_path": "build_prop_selections.py",
   "report_path": "/home/runner/work/football_for_mat/football_for_mat/docs/win/football/prop_engine/logs/pipeline_reports/props/build_prop_selections.json",
-  "started_at_utc": "2026-12-22T12:44:09.890322+00:00",
-  "finished_at_utc": "2026-12-22T12:44:10.353294+00:00",
-  "duration_seconds": 0.463,
+  "started_at_utc": "2026-12-23T10:04:37.968334+00:00",
+  "finished_at_utc": "2026-12-23T10:04:38.684588+00:00",
+  "duration_seconds": 0.716,
   "environment": {
-    "hostname": "ip-10-0-129-148",
+    "hostname": "runnervmdxvd2",
     "python_version": "3.14.5",
     "python_executable": "/opt/hostedtoolcache/Python/3.14.5/x64/bin/python",
     "platform": "linux",
-    "process_id": 2707,
+    "process_id": 2801,
     "working_directory": "/home/runner/work/football_for_mat/football_for_mat",
-    "github_run_id": "51060073318",
+    "github_run_id": "51304248578",
     "github_run_attempt": "1",
     "github_workflow": "Prop 01 Pipeline",
     "github_job": "run-prop-engine",
     "github_ref_name": "main",
-    "github_sha": "af7f94cbb3d09ee02b9a66d7fef0b373c787a1ad",
+    "github_sha": "bb8ab4108290367cc366e166045839275cf154d7",
     "github_actor": "Clownworldenjoyer76",
     "github_repository": "Clownworldenjoyer76/football_for_mat"
   },
@@ -58,96 +58,112 @@
     "/home/runner/work/football_for_mat/football_for_mat/docs/win/football/prop_engine/output/2026/week_16_props/selections/defense/week_16_props_select.csv",
     "/home/runner/work/football_for_mat/football_for_mat/docs/win/football/prop_engine/output/2026/week_16_props/selections/kicking/week_16_props_select.csv"
   ],
-  "rows_in": 591,
-  "rows_out": 591,
-  "warning_count": 0,
+  "rows_in": 1298,
+  "rows_out": 1298,
+  "warning_count": 1,
   "error_count": 0,
-  "warnings": [],
+  "warnings": [
+    {
+      "timestamp_utc": "2026-12-23T10:04:38.676466+00:00",
+      "message": "Some prop rows could not be matched to Prop Engine projections.",
+      "details": {
+        "unmatched_rows": 5,
+        "unique_unmatched_players": 2,
+        "unmatched_failure_reasons": {
+          "espn_id_not_in_player_crosswalk": 2,
+          "gsis_player_id_not_in_projection_file": 3
+        }
+      }
+    }
+  ],
   "errors": [],
   "details": {
     "season": 2026,
     "week": 16,
-    "projection_rows": 2500,
+    "projection_rows": 2502,
     "crosswalk_mappings": 16623,
-    "roster_ids": 2653,
-    "depth_chart_ids": 2038,
+    "roster_ids": 2661,
+    "depth_chart_ids": 2041,
     "category_stats": {
       "passing": {
         "source_file": "docs/win/football/prop_engine/output/2026/week_16_props/passing/passing_props.csv",
         "output_file": "docs/win/football/prop_engine/output/2026/week_16_props/selections/passing/week_16_props_select.csv",
-        "input_rows": 18,
-        "output_rows": 18,
-        "matched": 18,
+        "input_rows": 32,
+        "output_rows": 32,
+        "matched": 32,
         "unmatched": 0
       },
       "rushing": {
         "source_file": "docs/win/football/prop_engine/output/2026/week_16_props/rushing/rushing_props.csv",
         "output_file": "docs/win/football/prop_engine/output/2026/week_16_props/selections/rushing/week_16_props_select.csv",
-        "input_rows": 36,
-        "output_rows": 36,
-        "matched": 36,
-        "unmatched": 0
+        "input_rows": 73,
+        "output_rows": 73,
+        "matched": 72,
+        "unmatched": 1
       },
       "receiving": {
         "source_file": "docs/win/football/prop_engine/output/2026/week_16_props/receiving/receiving_props.csv",
         "output_file": "docs/win/football/prop_engine/output/2026/week_16_props/selections/receiving/week_16_props_select.csv",
-        "input_rows": 76,
-        "output_rows": 76,
-        "matched": 76,
+        "input_rows": 138,
+        "output_rows": 138,
+        "matched": 138,
         "unmatched": 0
       },
       "combo": {
         "source_file": "docs/win/football/prop_engine/output/2026/week_16_props/combo/combo_props.csv",
         "output_file": "docs/win/football/prop_engine/output/2026/week_16_props/selections/combo/week_16_props_select.csv",
-        "input_rows": 24,
-        "output_rows": 24,
-        "matched": 24,
+        "input_rows": 57,
+        "output_rows": 57,
+        "matched": 57,
         "unmatched": 0
       },
       "tds": {
         "source_file": "docs/win/football/prop_engine/output/2026/week_16_props/tds/td_props.csv",
         "output_file": "docs/win/football/prop_engine/output/2026/week_16_props/selections/tds/week_16_props_select.csv",
-        "input_rows": 265,
-        "output_rows": 265,
-        "matched": 265,
-        "unmatched": 0
+        "input_rows": 425,
+        "output_rows": 425,
+        "matched": 423,
+        "unmatched": 2
       },
       "1sthalf": {
         "source_file": "docs/win/football/prop_engine/output/2026/week_16_props/1sthalf/1sthalf_props.csv",
         "output_file": "docs/win/football/prop_engine/output/2026/week_16_props/selections/1sthalf/week_16_props_select.csv",
-        "input_rows": 121,
-        "output_rows": 121,
-        "matched": 121,
-        "unmatched": 0
+        "input_rows": 407,
+        "output_rows": 407,
+        "matched": 405,
+        "unmatched": 2
       },
       "1stquarter": {
         "source_file": "docs/win/football/prop_engine/output/2026/week_16_props/1stquarter/1stquarter_props.csv",
         "output_file": "docs/win/football/prop_engine/output/2026/week_16_props/selections/1stquarter/week_16_props_select.csv",
-        "input_rows": 43,
-        "output_rows": 43,
-        "matched": 43,
+        "input_rows": 153,
+        "output_rows": 153,
+        "matched": 153,
         "unmatched": 0
       },
       "defense": {
         "source_file": "docs/win/football/prop_engine/output/2026/week_16_props/defense/defense_props.csv",
         "output_file": "docs/win/football/prop_engine/output/2026/week_16_props/selections/defense/week_16_props_select.csv",
-        "input_rows": 0,
-        "output_rows": 0,
-        "matched": 0,
+        "input_rows": 1,
+        "output_rows": 1,
+        "matched": 1,
         "unmatched": 0
       },
       "kicking": {
         "source_file": "docs/win/football/prop_engine/output/2026/week_16_props/kicking/kicking_props.csv",
         "output_file": "docs/win/football/prop_engine/output/2026/week_16_props/selections/kicking/week_16_props_select.csv",
-        "input_rows": 8,
-        "output_rows": 8,
-        "matched": 8,
+        "input_rows": 12,
+        "output_rows": 12,
+        "matched": 12,
         "unmatched": 0
       }
     },
-    "matched_rows": 591,
-    "unmatched_rows": 0,
-    "unique_unmatched_players": 0,
-    "unmatched_failure_reasons": {}
+    "matched_rows": 1293,
+    "unmatched_rows": 5,
+    "unique_unmatched_players": 2,
+    "unmatched_failure_reasons": {
+      "espn_id_not_in_player_crosswalk": 2,
+      "gsis_player_id_not_in_projection_file": 3
+    }
   }
 }
