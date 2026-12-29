@@ -3,8 +3,8 @@
 pull_final_scores.py
 
 Reads game_ids from the existing schedule output and resolves final
-score + status for each game from ESPN's core API. Writes one CSV per
-season/season_type/week.
+score + status from ESPN's core API for games without validated cached finals.
+Writes one CSV per season/season_type/week.
 
 Input:
     docs/win/football/nfl/00_intake/schedule/{season}_schedule.csv
@@ -57,10 +57,7 @@ SETTINGS_PATH = NFL_ROOT / "config" / "settings.yaml"
 SCHEDULE_DIR = NFL_ROOT / "00_intake" / "schedule"
 RESULTS_DIR = NFL_ROOT / "04_final_results" / "results"
 ERROR_LOG_PATH = (
-    NFL_ROOT
-    / "errors"
-    / "04_final_results"
-    / "pull_final_scores.txt"
+    NFL_ROOT / "errors" / "04_final_results" / "pull_final_scores.txt"
 )
 
 COMPETITION_URL_TEMPLATE = (
@@ -175,10 +172,7 @@ def parse_score(
     try:
         number = float(text)
     except (TypeError, ValueError):
-        fail(
-            f"{label} must be numeric; "
-            f"found {value!r}"
-        )
+        fail(f"{label} must be numeric; found {value!r}")
 
     if (
         not math.isfinite(number)
@@ -194,9 +188,7 @@ def parse_score(
 
 
 def read_configured_season() -> tuple[int, str]:
-    environment_value = clean(
-        os.environ.get("NFL_SEASON")
-    )
+    environment_value = clean(os.environ.get("NFL_SEASON"))
 
     if environment_value:
         season = parse_positive_int(
@@ -205,18 +197,14 @@ def read_configured_season() -> tuple[int, str]:
         )
 
         if not 2000 <= season <= 2100:
-            fail(
-                "NFL_SEASON must be between "
-                "2000 and 2100"
-            )
+            fail("NFL_SEASON must be between 2000 and 2100")
 
         return season, "environment:NFL_SEASON"
 
     if not SETTINGS_PATH.is_file():
         fail(
             "NFL_SEASON is not set and "
-            f"settings file is missing: "
-            f"{SETTINGS_PATH}"
+            f"settings file is missing: {SETTINGS_PATH}"
         )
 
     matches: list[str] = []
@@ -226,10 +214,7 @@ def read_configured_season() -> tuple[int, str]:
         encoding="utf-8-sig",
     ) as handle:
         for raw_line in handle:
-            content = raw_line.split(
-                "#",
-                1,
-            )[0].strip()
+            content = raw_line.split("#", 1)[0].strip()
 
             if not content:
                 continue
@@ -240,9 +225,7 @@ def read_configured_season() -> tuple[int, str]:
             )
 
             if match:
-                matches.append(
-                    match.group(1)
-                )
+                matches.append(match.group(1))
 
     if len(matches) != 1:
         fail(
@@ -264,31 +247,23 @@ def read_configured_season() -> tuple[int, str]:
     return season, "settings.yaml"
 
 
-def append_legacy_log(
-    lines: list[str],
-) -> None:
+def append_legacy_log(lines: list[str]) -> None:
     ERROR_LOG_PATH.parent.mkdir(
         parents=True,
         exist_ok=True,
     )
 
-    timestamp = datetime.now(
-        timezone.utc
-    ).isoformat()
+    timestamp = datetime.now(timezone.utc).isoformat()
 
     with ERROR_LOG_PATH.open(
         "a",
         encoding="utf-8",
         newline="\n",
     ) as handle:
-        handle.write(
-            f"--- run {timestamp} ---\n"
-        )
+        handle.write(f"--- run {timestamp} ---\n")
 
         for line in lines:
-            handle.write(
-                f"{line}\n"
-            )
+            handle.write(f"{line}\n")
 
         handle.write("\n")
 
@@ -306,31 +281,20 @@ def validate_csv_header(
         ) as handle:
             reader = csv.reader(handle)
             header = next(reader, None)
+
     except UnicodeDecodeError as exc:
-        fail(
-            f"{label}: invalid UTF-8 CSV: "
-            f"{path}: {exc}"
-        )
+        fail(f"{label}: invalid UTF-8 CSV: {path}: {exc}")
 
     if not header:
-        fail(
-            f"{label}: missing CSV header: "
-            f"{path}"
-        )
+        fail(f"{label}: missing CSV header: {path}")
 
     normalized = [
         clean(column)
         for column in header
     ]
 
-    if any(
-        not column
-        for column in normalized
-    ):
-        fail(
-            f"{label}: blank CSV column name "
-            f"found: {path}"
-        )
+    if any(not column for column in normalized):
+        fail(f"{label}: blank CSV column name found: {path}")
 
     duplicates = sorted(
         {
@@ -341,10 +305,7 @@ def validate_csv_header(
     )
 
     if duplicates:
-        fail(
-            f"{label}: duplicate CSV column "
-            f"names: {duplicates}"
-        )
+        fail(f"{label}: duplicate CSV column names: {duplicates}")
 
     return normalized
 
@@ -355,9 +316,7 @@ def read_schedule(
     expected_season: int,
 ) -> list[dict[str, str]]:
     if not path.is_file():
-        fail(
-            f"Schedule file not found: {path}"
-        )
+        fail(f"Schedule file not found: {path}")
 
     header = validate_csv_header(
         path,
@@ -371,10 +330,7 @@ def read_schedule(
     ]
 
     if missing:
-        fail(
-            "schedule: missing required "
-            f"columns: {missing}"
-        )
+        fail(f"schedule: missing required columns: {missing}")
 
     with path.open(
         "r",
@@ -382,6 +338,7 @@ def read_schedule(
         newline="",
     ) as handle:
         reader = csv.DictReader(handle)
+
         rows = [
             {
                 key: clean(value)
@@ -392,54 +349,34 @@ def read_schedule(
         ]
 
     if not rows:
-        fail(
-            f"Schedule contains no rows: {path}"
-        )
+        fail(f"Schedule contains no rows: {path}")
 
     seen_game_ids: set[str] = set()
 
-    for row_number, row in enumerate(
-        rows,
-        start=2,
-    ):
+    for row_number, row in enumerate(rows, start=2):
         season = parse_positive_int(
             row.get("season"),
-            label=(
-                f"schedule row {row_number} season"
-            ),
+            label=f"schedule row {row_number} season",
         )
 
         if season != expected_season:
             fail(
                 f"schedule row {row_number}: "
-                f"season={season}; expected "
-                f"{expected_season}"
+                f"season={season}; expected {expected_season}"
             )
 
-        season_type = clean(
-            row.get("season_type")
-        )
+        season_type = clean(row.get("season_type"))
+
         week = parse_positive_int(
             row.get("week"),
-            label=(
-                f"schedule row {row_number} week"
-            ),
+            label=f"schedule row {row_number} week",
         )
-        game_id = clean(
-            row.get("game_id")
-        )
-        game_date = clean(
-            row.get("game_date")
-        )
-        game_time = clean(
-            row.get("game_time")
-        )
-        away_team = clean(
-            row.get("away_team")
-        )
-        home_team = clean(
-            row.get("home_team")
-        )
+
+        game_id = clean(row.get("game_id"))
+        game_date = clean(row.get("game_date"))
+        game_time = clean(row.get("game_time"))
+        away_team = clean(row.get("away_team"))
+        home_team = clean(row.get("home_team"))
 
         if not season_type:
             fail(
@@ -476,8 +413,7 @@ def read_schedule(
         if away_team == home_team:
             fail(
                 f"schedule row {row_number}: "
-                "away_team and home_team "
-                "must differ"
+                "away_team and home_team must differ"
             )
 
         row["season"] = str(season)
@@ -497,6 +433,7 @@ class FetchCounters:
         self.attempts = 0
         self.retries = 0
         self.failures = 0
+        self.cached_finals = 0
 
 
 def fetch_json(
@@ -509,20 +446,14 @@ def fetch_json(
 ) -> dict[str, Any]:
     last_error: Exception | None = None
 
-    for attempt in range(
-        1,
-        max_attempts + 1,
-    ):
+    for attempt in range(1, max_attempts + 1):
         counters.attempts += 1
 
         try:
             request = urllib.request.Request(
                 url,
                 headers={
-                    "User-Agent": (
-                        "football_for_mat/"
-                        "pull_final_scores"
-                    ),
+                    "User-Agent": "football_for_mat/pull_final_scores",
                     "Accept": "application/json",
                 },
             )
@@ -532,30 +463,23 @@ def fetch_json(
                 timeout=timeout,
             ) as response:
                 payload = json.loads(
-                    response.read().decode(
-                        "utf-8"
-                    )
+                    response.read().decode("utf-8")
                 )
 
-            if not isinstance(
-                payload,
-                dict,
-            ):
-                fail(
-                    f"{label}: ESPN response "
-                    "is not a JSON object"
-                )
+            if not isinstance(payload, dict):
+                fail(f"{label}: ESPN response is not a JSON object")
 
             return payload
+
         except urllib.error.HTTPError as exc:
             last_error = exc
 
             if (
-                exc.code
-                not in TRANSIENT_HTTP_CODES
+                exc.code not in TRANSIENT_HTTP_CODES
                 or attempt == max_attempts
             ):
                 break
+
         except (
             urllib.error.URLError,
             TimeoutError,
@@ -565,6 +489,7 @@ def fetch_json(
 
             if attempt == max_attempts:
                 break
+
         except json.JSONDecodeError as exc:
             last_error = exc
             break
@@ -572,8 +497,7 @@ def fetch_json(
         counters.retries += 1
 
         time.sleep(
-            RETRY_BASE_DELAY_SECONDS
-            * attempt
+            RETRY_BASE_DELAY_SECONDS * attempt
         )
 
     counters.failures += 1
@@ -589,138 +513,80 @@ def get_score_and_status(
     game_id: str,
     *,
     counters: FetchCounters,
-) -> tuple[
-    str,
-    str,
-    bool,
-    str,
-]:
-    competition_url = (
-        COMPETITION_URL_TEMPLATE.format(
-            game_id=game_id
-        )
+) -> tuple[str, str, bool, str]:
+    competition_url = COMPETITION_URL_TEMPLATE.format(
+        game_id=game_id
     )
 
     competition = fetch_json(
         competition_url,
-        label=(
-            f"game_id={game_id} competition"
-        ),
+        label=f"game_id={game_id} competition",
         counters=counters,
     )
 
-    status_object = competition.get(
-        "status"
-    )
+    status_object = competition.get("status")
 
-    if not isinstance(
-        status_object,
-        dict,
-    ):
+    if not isinstance(status_object, dict):
         fail(
             f"game_id={game_id}: "
-            "competition status object "
-            "is missing"
+            "competition status object is missing"
         )
 
-    status_ref = clean(
-        status_object.get("$ref")
-    )
+    status_ref = clean(status_object.get("$ref"))
 
     if not status_ref:
         fail(
             f"game_id={game_id}: "
-            "competition status reference "
-            "is missing"
+            "competition status reference is missing"
         )
 
     status = fetch_json(
         status_ref,
-        label=(
-            f"game_id={game_id} status"
-        ),
+        label=f"game_id={game_id} status",
         counters=counters,
     )
 
-    status_type = status.get(
-        "type"
-    )
+    status_type = status.get("type")
 
-    if not isinstance(
-        status_type,
-        dict,
-    ):
+    if not isinstance(status_type, dict):
         fail(
             f"game_id={game_id}: "
             "status type object is missing"
         )
 
-    completed = status_type.get(
-        "completed"
-    )
+    completed = status_type.get("completed")
 
-    if not isinstance(
-        completed,
-        bool,
-    ):
+    if not isinstance(completed, bool):
         fail(
             f"game_id={game_id}: "
-            "status completed flag is "
-            f"invalid: {completed!r}"
+            f"status completed flag is invalid: {completed!r}"
         )
 
-    status_text = clean(
-        status_type.get(
-            "description"
-        )
-    )
+    status_text = clean(status_type.get("description"))
 
     if not status_text:
-        fail(
-            f"game_id={game_id}: "
-            "status description is blank"
-        )
+        fail(f"game_id={game_id}: status description is blank")
 
-    competitors = competition.get(
-        "competitors"
-    )
+    competitors = competition.get("competitors")
 
-    if not isinstance(
-        competitors,
-        list,
-    ):
-        fail(
-            f"game_id={game_id}: "
-            "competitors is not a list"
-        )
+    if not isinstance(competitors, list):
+        fail(f"game_id={game_id}: competitors is not a list")
 
-    by_side: dict[
-        str,
-        dict[str, Any],
-    ] = {}
+    by_side: dict[str, dict[str, Any]] = {}
 
     for competitor in competitors:
-        if not isinstance(
-            competitor,
-            dict,
-        ):
+        if not isinstance(competitor, dict):
             fail(
                 f"game_id={game_id}: "
                 "competitor entry is invalid"
             )
 
-        side = clean(
-            competitor.get("homeAway")
-        )
+        side = clean(competitor.get("homeAway"))
 
-        if side not in {
-            "away",
-            "home",
-        }:
+        if side not in {"away", "home"}:
             fail(
                 f"game_id={game_id}: "
-                f"invalid competitor "
-                f"homeAway={side!r}"
+                f"invalid competitor homeAway={side!r}"
             )
 
         if side in by_side:
@@ -729,84 +595,47 @@ def get_score_and_status(
                 f"duplicate {side} competitor"
             )
 
-        by_side[
-            side
-        ] = competitor
+        by_side[side] = competitor
 
-    if set(
-        by_side
-    ) != {
-        "away",
-        "home",
-    }:
+    if set(by_side) != {"away", "home"}:
         fail(
             f"game_id={game_id}: "
-            "expected exactly one away "
-            "and one home competitor"
+            "expected exactly one away and one home competitor"
         )
 
-    scores: dict[
-        str,
-        str,
-    ] = {}
+    scores: dict[str, str] = {}
 
-    for side in (
-        "away",
-        "home",
-    ):
-        score_object = by_side[
-            side
-        ].get(
-            "score"
-        )
+    for side in ("away", "home"):
+        score_object = by_side[side].get("score")
 
-        if not isinstance(
-            score_object,
-            dict,
-        ):
+        if not isinstance(score_object, dict):
             fail(
                 f"game_id={game_id}: "
-                f"{side} score object "
-                "is missing"
+                f"{side} score object is missing"
             )
 
-        score_ref = clean(
-            score_object.get("$ref")
-        )
+        score_ref = clean(score_object.get("$ref"))
 
         if not score_ref:
             fail(
                 f"game_id={game_id}: "
-                f"{side} score reference "
-                "is missing"
+                f"{side} score reference is missing"
             )
 
         score_data = fetch_json(
             score_ref,
-            label=(
-                f"game_id={game_id} "
-                f"{side} score"
-            ),
+            label=f"game_id={game_id} {side} score",
             counters=counters,
         )
 
-        value = score_data.get(
-            "displayValue"
-        )
+        value = score_data.get("displayValue")
 
         if clean(value) == "":
-            value = score_data.get(
-                "value"
-            )
+            value = score_data.get("value")
 
-        scores[
-            side
-        ] = parse_score(
+        scores[side] = parse_score(
             value,
-            label=(
-                f"game_id={game_id} "
-                f"{side} score"
-            ),
+            label=f"game_id={game_id} {side} score",
         )
 
     return (
@@ -817,17 +646,118 @@ def get_score_and_status(
     )
 
 
+def load_cached_final_scores(
+    schedule_rows: list[dict[str, str]],
+    *,
+    reporter: PipelineReporter,
+) -> dict[str, dict[str, str]]:
+    """Reuse only unambiguous, schedule-matched final results."""
+
+    schedule_by_group: dict[
+        tuple[str, str, str],
+        dict[str, dict[str, str]],
+    ] = defaultdict(dict)
+
+    for row in schedule_rows:
+        group = (
+            row["season"],
+            row["season_type"],
+            row["week"],
+        )
+
+        schedule_by_group[group][row["game_id"]] = row
+
+    cached: dict[str, dict[str, str]] = {}
+
+    for group, expected in schedule_by_group.items():
+        path = result_path_for_group(group)
+
+        if not path.is_file():
+            continue
+
+        reporter.add_input(path)
+
+        try:
+            previous_rows = read_result_file(
+                path,
+                allow_empty=True,
+            )
+
+        except (
+            RuntimeError,
+            OSError,
+            UnicodeError,
+            csv.Error,
+        ) as exc:
+            reporter.warning(
+                "Existing result cache rejected; refetching group",
+                cache_path=str(path),
+                error_type=type(exc).__name__,
+                error=str(exc),
+            )
+            continue
+
+        seen: set[str] = set()
+        duplicates: set[str] = set()
+
+        for previous in previous_rows:
+            game_id = previous["game_id"]
+
+            if game_id in seen:
+                duplicates.add(game_id)
+                cached.pop(game_id, None)
+                continue
+
+            seen.add(game_id)
+
+            scheduled = expected.get(game_id)
+
+            if (
+                scheduled is None
+                or previous["status"].casefold() != "final"
+            ):
+                continue
+
+            if any(
+                previous[column] != scheduled[column]
+                for column in REQUIRED_SCHEDULE_COLUMNS
+            ):
+                continue
+
+            try:
+                parse_score(
+                    previous["away_score"],
+                    label=f"cached game_id={game_id} away_score",
+                )
+
+                parse_score(
+                    previous["home_score"],
+                    label=f"cached game_id={game_id} home_score",
+                )
+
+            except RuntimeError:
+                continue
+
+            cached[game_id] = previous
+
+        if duplicates:
+            reporter.warning(
+                "Duplicate cached game IDs rejected; "
+                "refetching affected games",
+                cache_path=str(path),
+                duplicate_game_ids=sorted(duplicates),
+            )
+
+    return cached
+
+
 def build_result_rows(
-    schedule_rows: list[
-        dict[str, str]
-    ],
+    schedule_rows: list[dict[str, str]],
     *,
     counters: FetchCounters,
+    cached_finals: dict[str, dict[str, str]] | None = None,
 ) -> tuple[
-    dict[
-        tuple[str, str, str],
-        list[dict[str, str]],
-    ],
+    dict[tuple[str, str, str], list[dict[str, str]]],
     dict[str, bool],
     int,
     int,
@@ -837,10 +767,7 @@ def build_result_rows(
         list[dict[str, str]],
     ] = defaultdict(list)
 
-    completed_by_game: dict[
-        str,
-        bool,
-    ] = {}
+    completed_by_game: dict[str, bool] = {}
 
     completed_count = 0
     not_final_count = 0
@@ -848,30 +775,37 @@ def build_result_rows(
     for row in schedule_rows:
         game_id = row["game_id"]
 
-        (
-            away_score,
-            home_score,
-            is_final,
-            status_text,
-        ) = get_score_and_status(
-            game_id,
-            counters=counters,
-        )
+        cached = (cached_finals or {}).get(game_id)
+
+        if cached is not None:
+            away_score = cached["away_score"]
+            home_score = cached["home_score"]
+            is_final = True
+            status_text = cached["status"]
+
+            counters.cached_finals += 1
+
+        else:
+            (
+                away_score,
+                home_score,
+                is_final,
+                status_text,
+            ) = get_score_and_status(
+                game_id,
+                counters=counters,
+            )
 
         if is_final:
             completed_count += 1
         else:
             not_final_count += 1
 
-        completed_by_game[
-            game_id
-        ] = is_final
+        completed_by_game[game_id] = is_final
 
         out_row = {
             "season": row["season"],
-            "season_type": (
-                row["season_type"]
-            ),
+            "season_type": row["season_type"],
             "week": row["week"],
             "game_id": game_id,
             "game_date": row["game_date"],
@@ -889,11 +823,7 @@ def build_result_rows(
             out_row["week"],
         )
 
-        rows_by_week[
-            key
-        ].append(
-            out_row
-        )
+        rows_by_week[key].append(out_row)
 
     return (
         dict(rows_by_week),
@@ -908,13 +838,8 @@ def validate_result_rows(
         tuple[str, str, str],
         list[dict[str, str]],
     ],
-    schedule_rows: list[
-        dict[str, str]
-    ],
-    completed_by_game: dict[
-        str,
-        bool,
-    ],
+    schedule_rows: list[dict[str, str]],
+    completed_by_game: dict[str, bool],
     *,
     expected_season: int,
 ) -> None:
@@ -929,47 +854,25 @@ def validate_result_rows(
             row["season_type"],
             row["week"],
         )
-        schedule_by_group[
-            key
-        ].append(
-            row
-        )
 
-    if set(
-        rows_by_week
-    ) != set(
-        schedule_by_group
-    ):
-        fail(
-            "Result groups do not match "
-            "schedule groups"
-        )
+        schedule_by_group[key].append(row)
+
+    if set(rows_by_week) != set(schedule_by_group):
+        fail("Result groups do not match schedule groups")
 
     all_game_ids: set[str] = set()
 
-    for key, expected_rows in (
-        schedule_by_group.items()
-    ):
-        actual_rows = rows_by_week[
-            key
-        ]
+    for key, expected_rows in schedule_by_group.items():
+        actual_rows = rows_by_week[key]
 
-        if len(
-            actual_rows
-        ) != len(
-            expected_rows
-        ):
+        if len(actual_rows) != len(expected_rows):
             fail(
-                f"Result row-count mismatch "
-                f"for group={key}: "
+                f"Result row-count mismatch for group={key}: "
                 f"expected={len(expected_rows)} "
                 f"actual={len(actual_rows)}"
             )
 
-        for index, (
-            expected,
-            actual,
-        ) in enumerate(
+        for index, (expected, actual) in enumerate(
             zip(
                 expected_rows,
                 actual_rows,
@@ -977,19 +880,13 @@ def validate_result_rows(
             ),
             start=2,
         ):
-            if set(
-                actual
-            ) != set(
-                OUTPUT_HEADER
-            ):
+            if set(actual) != set(OUTPUT_HEADER):
                 fail(
                     f"group={key} row={index}: "
                     "output columns are invalid"
                 )
 
-            game_id = clean(
-                actual["game_id"]
-            )
+            game_id = clean(actual["game_id"])
 
             if not game_id:
                 fail(
@@ -998,14 +895,9 @@ def validate_result_rows(
                 )
 
             if game_id in all_game_ids:
-                fail(
-                    f"Duplicate output "
-                    f"game_id={game_id}"
-                )
+                fail(f"Duplicate output game_id={game_id}")
 
-            all_game_ids.add(
-                game_id
-            )
+            all_game_ids.add(game_id)
 
             for column in (
                 "season",
@@ -1017,80 +909,46 @@ def validate_result_rows(
                 "away_team",
                 "home_team",
             ):
-                if (
-                    clean(
-                        actual[column]
-                    )
-                    != clean(
-                        expected[column]
-                    )
-                ):
+                if clean(actual[column]) != clean(expected[column]):
                     fail(
                         f"game_id={game_id}: "
-                        f"{column} differs "
-                        "from schedule"
+                        f"{column} differs from schedule"
                     )
 
             if (
                 parse_positive_int(
                     actual["season"],
-                    label=(
-                        f"game_id={game_id} "
-                        "season"
-                    ),
+                    label=f"game_id={game_id} season",
                 )
                 != expected_season
             ):
-                fail(
-                    f"game_id={game_id}: "
-                    "output season mismatch"
-                )
+                fail(f"game_id={game_id}: output season mismatch")
 
             parse_positive_int(
                 actual["week"],
-                label=(
-                    f"game_id={game_id} week"
-                ),
+                label=f"game_id={game_id} week",
             )
 
             parse_score(
                 actual["away_score"],
-                label=(
-                    f"game_id={game_id} "
-                    "away_score"
-                ),
+                label=f"game_id={game_id} away_score",
             )
+
             parse_score(
                 actual["home_score"],
-                label=(
-                    f"game_id={game_id} "
-                    "home_score"
-                ),
+                label=f"game_id={game_id} home_score",
             )
 
-            if not clean(
-                actual["status"]
-            ):
+            if not clean(actual["status"]):
+                fail(f"game_id={game_id}: status is blank")
+
+            if game_id not in completed_by_game:
                 fail(
                     f"game_id={game_id}: "
-                    "status is blank"
+                    "missing completed-state metadata"
                 )
 
-            if (
-                game_id
-                not in completed_by_game
-            ):
-                fail(
-                    f"game_id={game_id}: "
-                    "missing completed-state "
-                    "metadata"
-                )
-
-    if len(
-        all_game_ids
-    ) != len(
-        schedule_rows
-    ):
+    if len(all_game_ids) != len(schedule_rows):
         fail(
             "Output game_id count does not "
             "match schedule row count"
@@ -1098,31 +956,17 @@ def validate_result_rows(
 
 
 def result_path_for_group(
-    group: tuple[
-        str,
-        str,
-        str,
-    ],
+    group: tuple[str, str, str],
 ) -> Path:
-    (
-        season,
-        season_type,
-        week,
-    ) = group
+    season, season_type, week = group
 
     return (
-        RESULTS_DIR
-        / (
-            f"{season}_{season_type}_"
-            f"{week}.csv"
-        )
+        RESULTS_DIR / f"{season}_{season_type}_{week}.csv"
     ).resolve()
 
 
 def stage_result_file(
-    rows: list[
-        dict[str, str]
-    ],
+    rows: list[dict[str, str]],
     target_path: Path,
 ) -> Path:
     target_path.parent.mkdir(
@@ -1130,25 +974,15 @@ def stage_result_file(
         exist_ok=True,
     )
 
-    descriptor, raw_path = (
-        tempfile.mkstemp(
-            prefix=(
-                f".{target_path.name}."
-                "stage."
-            ),
-            suffix=".csv",
-            dir=str(
-                target_path.parent
-            ),
-        )
-    )
-    os.close(
-        descriptor
+    descriptor, raw_path = tempfile.mkstemp(
+        prefix=f".{target_path.name}.stage.",
+        suffix=".csv",
+        dir=str(target_path.parent),
     )
 
-    stage_path = Path(
-        raw_path
-    )
+    os.close(descriptor)
+
+    stage_path = Path(raw_path)
 
     try:
         with stage_path.open(
@@ -1161,26 +995,20 @@ def stage_result_file(
                 fieldnames=OUTPUT_HEADER,
                 lineterminator="\n",
             )
+
             writer.writeheader()
-            writer.writerows(
-                rows
-            )
+            writer.writerows(rows)
 
         if (
             not stage_path.is_file()
-            or stage_path.stat().st_size
-            == 0
+            or stage_path.stat().st_size == 0
         ):
-            fail(
-                f"Staged result was not "
-                f"written: {stage_path}"
-            )
+            fail(f"Staged result was not written: {stage_path}")
 
         return stage_path
+
     except Exception:
-        stage_path.unlink(
-            missing_ok=True
-        )
+        stage_path.unlink(missing_ok=True)
         raise
 
 
@@ -1195,67 +1023,39 @@ def read_result_file(
     )
 
     if header != OUTPUT_HEADER:
-        fail(
-            f"Result CSV header mismatch: "
-            f"{path}"
-        )
+        fail(f"Result CSV header mismatch: {path}")
 
     with path.open(
         "r",
         newline="",
         encoding="utf-8-sig",
     ) as handle:
-        reader = csv.DictReader(
-            handle
-        )
+        reader = csv.DictReader(handle)
+
         rows = [
             {
-                column: clean(
-                    row.get(
-                        column
-                    )
-                )
+                column: clean(row.get(column))
                 for column in OUTPUT_HEADER
             }
             for row in reader
         ]
 
-    if (
-        not rows
-        and not allow_empty
-    ):
-        fail(
-            f"Result CSV contains no rows: "
-            f"{path}"
-        )
+    if not rows and not allow_empty:
+        fail(f"Result CSV contains no rows: {path}")
 
     return rows
 
 
 def validate_serialized_group(
     path: Path,
-    expected_rows: list[
-        dict[str, str]
-    ],
+    expected_rows: list[dict[str, str]],
     *,
-    expected_group: tuple[
-        str,
-        str,
-        str,
-    ],
+    expected_group: tuple[str, str, str],
 ) -> None:
-    actual_rows = read_result_file(
-        path
-    )
+    actual_rows = read_result_file(path)
 
-    if len(
-        actual_rows
-    ) != len(
-        expected_rows
-    ):
-        fail(
-            f"{path}: row-count mismatch"
-        )
+    if len(actual_rows) != len(expected_rows):
+        fail(f"{path}: row-count mismatch")
 
     for actual, expected in zip(
         actual_rows,
@@ -1263,20 +1063,10 @@ def validate_serialized_group(
         strict=True,
     ):
         for column in OUTPUT_HEADER:
-            if (
-                clean(
-                    actual[column]
-                )
-                != clean(
-                    expected[column]
-                )
-            ):
+            if clean(actual[column]) != clean(expected[column]):
                 fail(
-                    f"{path}: game_id="
-                    f"{expected['game_id']}: "
-                    f"column {column!r} "
-                    "changed during "
-                    "serialization"
+                    f"{path}: game_id={expected['game_id']}: "
+                    f"column {column!r} changed during serialization"
                 )
 
         if (
@@ -1284,33 +1074,21 @@ def validate_serialized_group(
             actual["season_type"],
             actual["week"],
         ) != expected_group:
-            fail(
-                f"{path}: group identity "
-                "changed during "
-                "serialization"
-            )
+            fail(f"{path}: group identity changed during serialization")
 
         parse_score(
             actual["away_score"],
-            label=(
-                f"{path} game_id="
-                f"{actual['game_id']} "
-                "away_score"
-            ),
+            label=f"{path} game_id={actual['game_id']} away_score",
         )
+
         parse_score(
             actual["home_score"],
-            label=(
-                f"{path} game_id="
-                f"{actual['game_id']} "
-                "home_score"
-            ),
+            label=f"{path} game_id={actual['game_id']} home_score",
         )
 
         if not actual["status"]:
             fail(
-                f"{path}: game_id="
-                f"{actual['game_id']} "
+                f"{path}: game_id={actual['game_id']} "
                 "status is blank"
             )
 
@@ -1333,31 +1111,19 @@ def stale_managed_paths(
         if not path.is_file():
             continue
 
-        if not pattern.fullmatch(
-            path.name
-        ):
+        if not pattern.fullmatch(path.name):
             continue
 
         resolved = path.resolve()
 
-        if (
-            resolved
-            not in expected_paths
-        ):
-            stale.append(
-                resolved
-            )
+        if resolved not in expected_paths:
+            stale.append(resolved)
 
-    return sorted(
-        stale
-    )
+    return sorted(stale)
 
 
 def publish_transaction(
-    staged: dict[
-        Path,
-        Path,
-    ],
+    staged: dict[Path, Path],
     expected_rows_by_path: dict[
         Path,
         list[dict[str, str]],
@@ -1375,10 +1141,7 @@ def publish_transaction(
         *stale_paths,
     ]
 
-    backups: dict[
-        Path,
-        Path,
-    ] = {}
+    backups: dict[Path, Path] = {}
 
     live_modified = False
     rollback_failed = False
@@ -1402,11 +1165,7 @@ def publish_transaction(
 
             backup = (
                 path.parent
-                / (
-                    f".{path.name}."
-                    f"backup."
-                    f"{uuid.uuid4().hex}"
-                )
+                / f".{path.name}.backup.{uuid.uuid4().hex}"
             )
 
             shutil.copy2(
@@ -1414,17 +1173,14 @@ def publish_transaction(
                 backup,
             )
 
-            backups[
-                path
-            ] = backup
+            backups[path] = backup
 
-        for live_path, stage_path in (
-            staged.items()
-        ):
+        for live_path, stage_path in staged.items():
             os.replace(
                 stage_path,
                 live_path,
             )
+
             live_modified = True
 
         for stale_path in stale_paths:
@@ -1432,17 +1188,11 @@ def publish_transaction(
                 stale_path.unlink()
                 live_modified = True
 
-        for live_path, expected_rows in (
-            expected_rows_by_path.items()
-        ):
+        for live_path, expected_rows in expected_rows_by_path.items():
             validate_serialized_group(
                 live_path,
                 expected_rows,
-                expected_group=(
-                    group_by_path[
-                        live_path
-                    ]
-                ),
+                expected_group=group_by_path[live_path],
             )
 
         remaining_stale = [
@@ -1454,8 +1204,7 @@ def publish_transaction(
         if remaining_stale:
             fail(
                 "Stale managed result files "
-                "remain after publication: "
-                f"{remaining_stale}"
+                f"remain after publication: {remaining_stale}"
             )
 
         reporter.update_details(
@@ -1464,22 +1213,19 @@ def publish_transaction(
                 "post_publish_validation": True,
             }
         )
+
     except Exception as publish_exc:
         if live_modified:
             try:
                 for path in managed_paths:
-                    backup = backups.get(
-                        path
-                    )
+                    backup = backups.get(path)
 
-                    if (
-                        backup is not None
-                        and backup.exists()
-                    ):
+                    if backup is not None and backup.exists():
                         os.replace(
                             backup,
                             path,
                         )
+
                     elif path.exists():
                         path.unlink()
 
@@ -1490,6 +1236,7 @@ def publish_transaction(
                         "rollback_performed": True,
                     }
                 )
+
             except Exception as rollback_exc:
                 rollback_failed = True
 
@@ -1498,33 +1245,25 @@ def publish_transaction(
                         "publication_completed": False,
                         "post_publish_validation": False,
                         "rollback_performed": False,
-                        "rollback_error_type": (
-                            type(
-                                rollback_exc
-                            ).__name__
-                        ),
-                        "rollback_error": str(
+                        "rollback_error_type": type(
                             rollback_exc
-                        ),
+                        ).__name__,
+                        "rollback_error": str(rollback_exc),
                     }
                 )
 
                 raise RuntimeError(
-                    "Final-score publication "
-                    "failed and rollback also "
-                    "failed: "
-                    f"publication_error="
-                    f"{publish_exc}; "
-                    f"rollback_error="
-                    f"{rollback_exc}"
+                    "Final-score publication failed and rollback "
+                    "also failed: "
+                    f"publication_error={publish_exc}; "
+                    f"rollback_error={rollback_exc}"
                 ) from rollback_exc
 
         raise
+
     finally:
         for stage_path in staged.values():
-            stage_path.unlink(
-                missing_ok=True
-            )
+            stage_path.unlink(missing_ok=True)
 
         if not rollback_failed:
             for backup in backups.values():
@@ -1533,19 +1272,13 @@ def publish_transaction(
 
                 try:
                     backup.unlink()
+
                 except Exception as exc:
                     reporter.warning(
-                        "Temporary final-score "
-                        "backup cleanup failed",
-                        backup_path=str(
-                            backup
-                        ),
-                        error_type=(
-                            type(exc).__name__
-                        ),
-                        error=str(
-                            exc
-                        ),
+                        "Temporary final-score backup cleanup failed",
+                        backup_path=str(backup),
+                        error_type=type(exc).__name__,
+                        error=str(exc),
                     )
 
 
@@ -1553,33 +1286,22 @@ def run(
     reporter: PipelineReporter,
     legacy_lines: list[str],
 ) -> None:
-    season, season_source = (
-        read_configured_season()
-    )
+    season, season_source = read_configured_season()
 
     schedule_path = (
-        SCHEDULE_DIR
-        / f"{season}_schedule.csv"
+        SCHEDULE_DIR / f"{season}_schedule.csv"
     ).resolve()
 
     reporter.season = season
-    reporter.add_input(
-        schedule_path
-    )
+    reporter.add_input(schedule_path)
 
     reporter.update_details(
         {
             "configured_season": season,
             "season_source": season_source,
-            "schedule_path": str(
-                schedule_path
-            ),
-            "fetch_max_attempts": (
-                MAX_FETCH_ATTEMPTS
-            ),
-            "fetch_timeout_seconds": (
-                FETCH_TIMEOUT_SECONDS
-            ),
+            "schedule_path": str(schedule_path),
+            "fetch_max_attempts": MAX_FETCH_ATTEMPTS,
+            "fetch_timeout_seconds": FETCH_TIMEOUT_SECONDS,
             "staged_roundtrip_verified": False,
             "publication_completed": False,
             "post_publish_validation": False,
@@ -1587,12 +1309,8 @@ def run(
         }
     )
 
-    legacy_lines.append(
-        f"season={season}"
-    )
-    legacy_lines.append(
-        f"season_source={season_source}"
-    )
+    legacy_lines.append(f"season={season}")
+    legacy_lines.append(f"season_source={season_source}")
 
     schedule_rows = read_schedule(
         schedule_path,
@@ -1600,12 +1318,28 @@ def run(
     )
 
     reporter.set_rows(
-        rows_in=len(
-            schedule_rows
-        )
+        rows_in=len(schedule_rows)
     )
 
     counters = FetchCounters()
+
+    refresh_finals = (
+        clean(os.environ.get("NFL_REFRESH_FINAL_SCORES")) == "1"
+    )
+
+    cached_finals = (
+        {}
+        if refresh_finals
+        else load_cached_final_scores(
+            schedule_rows,
+            reporter=reporter,
+        )
+    )
+
+    reporter.set_detail(
+        "refresh_final_scores",
+        refresh_finals,
+    )
 
     (
         rows_by_week,
@@ -1615,6 +1349,7 @@ def run(
     ) = build_result_rows(
         schedule_rows,
         counters=counters,
+        cached_finals=cached_finals,
     )
 
     validate_result_rows(
@@ -1624,10 +1359,7 @@ def run(
         expected_season=season,
     )
 
-    staged: dict[
-        Path,
-        Path,
-    ] = {}
+    staged: dict[Path, Path] = {}
 
     expected_rows_by_path: dict[
         Path,
@@ -1648,15 +1380,9 @@ def run(
                 int(item[0][2]),
             ),
         ):
-            output_path = (
-                result_path_for_group(
-                    group
-                )
-            )
+            output_path = result_path_for_group(group)
 
-            reporter.add_output(
-                output_path
-            )
+            reporter.add_output(output_path)
 
             stage_path = stage_result_file(
                 rows,
@@ -1669,64 +1395,37 @@ def run(
                 expected_group=group,
             )
 
-            staged[
-                output_path
-            ] = stage_path
-            expected_rows_by_path[
-                output_path
-            ] = rows
-            group_by_path[
-                output_path
-            ] = group
+            staged[output_path] = stage_path
+            expected_rows_by_path[output_path] = rows
+            group_by_path[output_path] = group
 
         reporter.set_detail(
             "staged_roundtrip_verified",
             True,
         )
 
-        expected_paths = set(
-            staged
-        )
+        expected_paths = set(staged)
 
-        stale_paths = (
-            stale_managed_paths(
-                season=season,
-                expected_paths=(
-                    expected_paths
-                ),
-            )
+        stale_paths = stale_managed_paths(
+            season=season,
+            expected_paths=expected_paths,
         )
 
         reporter.update_details(
             {
-                "games_processed": len(
-                    schedule_rows
-                ),
-                "completed_games": (
-                    completed_count
-                ),
-                "not_final_games": (
-                    not_final_count
-                ),
-                "fetch_attempts": (
-                    counters.attempts
-                ),
-                "fetch_retries": (
-                    counters.retries
-                ),
-                "fetch_failures": (
-                    counters.failures
-                ),
-                "result_files": len(
-                    staged
-                ),
+                "games_processed": len(schedule_rows),
+                "completed_games": completed_count,
+                "not_final_games": not_final_count,
+                "cached_final_games": counters.cached_finals,
+                "fetch_attempts": counters.attempts,
+                "fetch_retries": counters.retries,
+                "fetch_failures": counters.failures,
+                "result_files": len(staged),
                 "stale_managed_files": [
                     str(path)
                     for path in stale_paths
                 ],
-                "stale_managed_file_count": len(
-                    stale_paths
-                ),
+                "stale_managed_file_count": len(stale_paths),
             }
         )
 
@@ -1737,26 +1436,21 @@ def run(
             stale_paths,
             reporter=reporter,
         )
+
     finally:
         for stage_path in staged.values():
-            stage_path.unlink(
-                missing_ok=True
-            )
+            stage_path.unlink(missing_ok=True)
 
     reporter.set_rows(
         rows_out=sum(
             len(rows)
-            for rows
-            in rows_by_week.values()
+            for rows in rows_by_week.values()
         )
     )
 
-    for output_path, rows in (
-        expected_rows_by_path.items()
-    ):
+    for output_path, rows in expected_rows_by_path.items():
         legacy_lines.append(
-            f"wrote {len(rows)} rows "
-            f"to {output_path}"
+            f"wrote {len(rows)} rows to {output_path}"
         )
 
     summary = (
@@ -1764,18 +1458,15 @@ def run(
         f"completed={completed_count} "
         f"not_final={not_final_count} "
         f"failed={counters.failures} "
-        f"files_written="
-        f"{len(expected_rows_by_path)} "
+        f"files_written={len(expected_rows_by_path)} "
+        f"cached_final_games={counters.cached_finals} "
         f"fetch_attempts={counters.attempts} "
         f"fetch_retries={counters.retries}"
     )
 
-    print(
-        summary
-    )
-    legacy_lines.append(
-        summary
-    )
+    print(summary)
+
+    legacy_lines.append(summary)
 
 
 def main() -> int:
@@ -1789,9 +1480,7 @@ def main() -> int:
             pipeline="NFL",
             league="NFL",
             extra_context={
-                "component": (
-                    "ESPN final score pull"
-                ),
+                "component": "ESPN final score pull",
             },
         ) as reporter:
             try:
@@ -1799,42 +1488,35 @@ def main() -> int:
                     reporter,
                     legacy_lines,
                 )
+
             except Exception as exc:
                 legacy_lines.append(
-                    "FAILED "
-                    f"{type(exc).__name__}: "
-                    f"{exc}"
+                    f"FAILED {type(exc).__name__}: {exc}"
                 )
                 raise
+
             finally:
                 if legacy_lines:
                     try:
-                        append_legacy_log(
-                            legacy_lines
-                        )
+                        append_legacy_log(legacy_lines)
+
                     except Exception as exc:
                         reporter.warning(
-                            "Legacy final-score log "
-                            "write failed",
-                            error_type=(
-                                type(exc).__name__
-                            ),
-                            error=str(
-                                exc
-                            ),
-                            log_path=str(
-                                ERROR_LOG_PATH
-                            ),
+                            "Legacy final-score log write failed",
+                            error_type=type(exc).__name__,
+                            error=str(exc),
+                            log_path=str(ERROR_LOG_PATH),
                         )
 
         return 0
+
     except Exception as exc:
         print(
-            f"ERROR: {type(exc).__name__}: "
-            f"{exc}",
+            f"ERROR: {type(exc).__name__}: {exc}",
             file=sys.stderr,
             flush=True,
         )
+
         return 1
 
 
