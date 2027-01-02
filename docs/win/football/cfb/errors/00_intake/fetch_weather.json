@@ -1,7 +1,7 @@
 {
   "schema_version": "2.0",
-  "run_id": "github-53110704251-attempt-1",
-  "status": "SUCCESS",
+  "run_id": "github-53291088351-attempt-1",
+  "status": "WARNING",
   "exit_code": 0,
   "pipeline": "cfb",
   "league": "CFB",
@@ -9,22 +9,22 @@
   "script": "fetch_weather.py",
   "script_path": "/home/runner/work/football_for_mat/football_for_mat/docs/win/football/cfb/scripts/00_intake/fetch_weather.py",
   "report_path": "/home/runner/work/football_for_mat/football_for_mat/docs/win/football/cfb/errors/00_intake/fetch_weather.json",
-  "started_at_utc": "2027-01-01T08:12:30.025378+00:00",
-  "finished_at_utc": "2027-01-01T08:12:44.233400+00:00",
-  "duration_seconds": 14.208,
+  "started_at_utc": "2027-01-02T11:33:57.189901+00:00",
+  "finished_at_utc": "2027-01-02T11:34:08.788267+00:00",
+  "duration_seconds": 11.598,
   "environment": {
     "hostname": "runnervmdxvd2",
     "python_version": "3.12.16",
     "python_executable": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python",
     "platform": "linux",
-    "process_id": 2640,
+    "process_id": 2358,
     "working_directory": "/home/runner/work/football_for_mat/football_for_mat",
-    "github_run_id": "53110704251",
+    "github_run_id": "53291088351",
     "github_run_attempt": "1",
     "github_workflow": "CFB 01 Pipeline",
     "github_job": "run-cfb-pipeline",
     "github_ref_name": "main",
-    "github_sha": "587882055b1b4b2e27878030421abae72f6c59a9",
+    "github_sha": "00d87bc4855186ef5c0b6adfec3dc3a85a4f900e",
     "github_actor": "Clownworldenjoyer76",
     "github_repository": "Clownworldenjoyer76/football_for_mat"
   },
@@ -43,11 +43,26 @@
   "outputs": [
     "/home/runner/work/football_for_mat/football_for_mat/docs/win/football/cfb/data/weather/week_16_CFB_weekly_weather.csv"
   ],
-  "rows_in": 44,
-  "rows_out": 44,
-  "warning_count": 0,
+  "rows_in": 45,
+  "rows_out": 45,
+  "warning_count": 1,
   "error_count": 0,
-  "warnings": [],
+  "warnings": [
+    {
+      "timestamp_utc": "2027-01-02T11:34:08.788238+00:00",
+      "message": "Weather refresh completed with degraded provider coverage",
+      "details": {
+        "provider_request_failures": 0,
+        "reused_prior_forecasts": 0,
+        "blank_weather_games": 1,
+        "forecast_status_counts": {
+          "forecast_available": 5,
+          "outside_forecast_range": 1,
+          "reused_completed_forecast": 39
+        }
+      }
+    }
+  ],
   "errors": [],
   "details": {
     "season_type": 3,
@@ -61,35 +76,40 @@
     "coordinate_precision_decimals": 4,
     "max_forecast_offset_hours": 3.0,
     "output_modified": true,
-    "target_schedule_rows": 44,
-    "target_travel_rows": 44,
+    "target_schedule_rows": 45,
+    "target_travel_rows": 45,
     "stadium_map_rows": 186,
     "existing_weather_rows": 44,
-    "output_rows": 44,
+    "output_rows": 45,
     "staged_forecast_offset_hours_max": 0.6666666666666666,
-    "staged_forecast_offset_hours_median": 0.125,
-    "future_game_count": 7,
-    "completed_game_count": 37,
-    "provider_request_count": 7,
-    "provider_request_success_count": 7,
+    "staged_forecast_offset_hours_median": 0.0,
+    "future_game_count": 6,
+    "completed_game_count": 39,
+    "provider_request_count": 6,
+    "provider_request_success_count": 6,
     "provider_request_failure_count": 0,
     "provider_request_status_counts": {
-      "request_success": 7
+      "request_success": 6
     },
     "provider_http_status_counts": {
-      "200": 7
+      "200": 6
     },
     "forecast_result_status_counts": {
-      "forecast_available": 7,
-      "reused_completed_forecast": 37
+      "forecast_available": 5,
+      "outside_forecast_range": 1,
+      "reused_completed_forecast": 39
     },
-    "newly_fetched_game_count": 7,
-    "reused_prior_forecast_count": 37,
-    "reused_completed_forecast_count": 37,
+    "newly_fetched_game_count": 5,
+    "reused_prior_forecast_count": 39,
+    "reused_completed_forecast_count": 39,
     "reused_after_refresh_failure_count": 0,
-    "blank_weather_game_count": 0,
-    "blank_weather_game_ids": [],
-    "refresh_failure_game_ids": [],
+    "blank_weather_game_count": 1,
+    "blank_weather_game_ids": [
+      "401874301"
+    ],
+    "refresh_failure_game_ids": [
+      "401874301"
+    ],
     "weather_available_game_count": 44,
     "wind_speed_coverage": 44,
     "temperature_coverage": 44,
@@ -97,10 +117,10 @@
     "precip_probability_coverage": 0,
     "humidity_coverage": 44,
     "roof_metadata_missing_count": 0,
-    "weather_exposed_game_count": 41,
+    "weather_exposed_game_count": 42,
     "new_forecast_offset_hours_max": 0.5,
     "new_forecast_offset_hours_median": 0.0,
     "output_forecast_offset_hours_max": 0.6666666666666666,
-    "output_forecast_offset_hours_median": 0.125
+    "output_forecast_offset_hours_median": 0.0
   }
 }
